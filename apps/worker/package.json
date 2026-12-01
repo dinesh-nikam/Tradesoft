@@ -7,8 +7,10 @@
   },
   "dependencies": {
     "@tradesoft/config": "workspace:*",
+    "@tradesoft/contracts": "workspace:*",
     "@tradesoft/db": "workspace:*",
     "@tradesoft/observability": "workspace:*",
+    "decimal.js": "10.6.0",
     "pg": "8.23.1",
     "zod": "4.6.7"
   },

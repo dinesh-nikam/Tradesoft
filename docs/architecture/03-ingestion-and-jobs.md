@@ -60,6 +60,7 @@ validation; it can only fail to produce rows.
 | `csv.bse.bhavcopy` | CSV | BSE | Same, BSE naming |
 | `csv.mcx.eod` | CSV | MCX | Adds open interest; no delivery volume |
 | `csv.ncdex.eod` | CSV | NCDEX | Adds open interest; no delivery volume |
+| `csv.nfo.bhavcopy` | CSV | NFO | Maps NSE F&O bhavcopy (`fo_secbhav.csv`): `EXPIRY_DT`, `STRIKE_PR`, `OPTION_TYP`, `OPEN_INT`, `CONTRACTS` |
 | `api.vendor.rest` | API | configured | Generic authenticated JSON pull with a declarative field map in `md.data_source.config` |
 
 Vendor-specific field maps live in `md.data_source.config`, **not** in code, with the exception of the
@@ -274,6 +275,8 @@ Any unclassified exception is treated as permanent, so a poison payload cannot c
 | `analytics.compute_renko` | analytics | outbox `bars.changed`, `corporate_action.applied` | worker | `{brickSetId, fromBucket}` | 3 / 60 s / 20 min | `renko:{brickSetId}:{fromBucket}` | advisory lock per brick set | set revision unchanged; `computed_at` stale | bricks/s | Full rebuild of the set in one transaction |
 | `analytics.compute_breadth` | analytics | outbox `renko.rebuilt` | worker | `{groupId, timeframe, brickPct, fromDate}` | 3 / 60 s / 20 min | `breadth:{groupId}:{timeframe}:{brickPct}:{fromDate}` | after Renko rebuild | breadth gap visible in API as `stale: true` | groups computed / expected | Re-run; upsert by key |
 | `analytics.compute_rs` | analytics | `job_schedule` (post-EOD), manual | worker | `{groupId, baseInstrumentId, windowDays, asOfDate}` | 3 / 60 s / 20 min | `rs:{groupId}:{base}:{window}:{asOfDate}` | after snapshot | matrix absent for the date | snapshots/day | Re-run; unique constraint prevents duplicates |
+| `group.materialise_dynamic` | analytics | outbox `batch.completed`, manual | worker | `{groupId, asOfDate}` | 3 / 60 s / 10 min | `dyn_group:{groupId}:{asOfDate}` | after snapshot & 52w stats | dynamic groups have no members on date | groups computed / expected | Re-run; idempotent rewrite of date membership |
+| `marketdata.synthesize_continuous_futures` | ingestion | outbox `batch.completed` | worker | `{underlyingId, asOfDate}` | 3 / 60 s / 15 min | `cont_fut:{underlyingId}:{asOfDate}` | after 1D bars | continuous futures charts broken | contracts rolled / expected | Re-run; upsert continuous series |
 | `scanner.execute` | default | API | worker | `{runId}` | 2 / 15 s / 2 min | `scan:{runId}` | none | run → `FAILED` with explain plan | run duration, match count | New run |
 | `dataquality.scan` | maintenance | `job_schedule` (nightly) | worker | `{fromDate, toDate}` | 3 / 60 s / 20 min | `dq:{fromDate}:{toDate}` | after all derivation | findings only, never blocks | issues by code/severity | Re-run |
 | `maintenance.partition_rollover` | maintenance | `job_schedule` (daily) | worker | `{monthsAhead}` | 3 / 60 s / 10 min | `rollover:{yyyy-mm}` | none | inserts fail loudly when runway exhausted; alert at 30 days | runway months | Re-run; `CREATE TABLE IF NOT EXISTS` semantics |
@@ -357,6 +360,8 @@ not the server.
 
 ### 7.2 Advisory lock namespace
 
+Resource-level locks use `ops.lock_key_64(...)` returning a 64-bit signed `bigint` to eliminate 32-bit hash collision stalls (Birthday Paradox collision after ~65,000 keys with `hashtext`). Singleton system locks use constant hashes.
+
 | Lock key | Scope | Holder |
 |---|---|---|
 | `hashtext('tradesoft.migrate')` | cluster | migration runner |
@@ -377,7 +382,7 @@ connection releases them.
 | Operation | Boundary |
 |---|---|
 | File upload | `md.import_file` + `md.import_batch` + outbox `import.received` in one transaction |
-| Bar persist | All bars for one batch, plus outbox `batch.persisted`, in one transaction. **One transaction per batch, not per instrument** — 2,000-row batches are small enough, and atomicity is worth more than concurrency here. Batches above 100,000 rows are split into chunks of 50,000, each chunk atomic, with the batch remaining in `PROCESSING` until the final chunk commits |
+| Bar persist | All bars for one batch, plus outbox `batch.persisted`, in one transaction. **One transaction per batch, not per instrument** — 2,000-row batches are small enough, and atomicity is worth more than concurrency here. Batches above 100,000 rows are split into chunks of 50,000, each chunk atomic, with the batch remaining in `PROCESSING` until the final chunk commits. On retry of a chunked persist job, `inserted_bars` and `updated_bars` are recomputed from the database rather than incrementally added, preventing counter inflation. |
 | Indicator compute | Per (instrument, timeframe, paramsHash): one transaction covering delete-and-replace of the affected range plus the watermark update |
 | Renko rebuild | Per brick set: one transaction, `DELETE` then bulk `INSERT`, then `revision` increment |
 | Scanner run | `INSERT` run, then one read transaction for evaluation, then `INSERT` results plus status update in a second transaction. A failed evaluation leaves the run in `FAILED` with no results |

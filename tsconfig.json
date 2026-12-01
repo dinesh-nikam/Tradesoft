@@ -7,6 +7,7 @@
     "apps/api/test",
     "apps/worker/src",
     "apps/worker/test",
+    "apps/mcp/src",
     "apps/scheduler/src",
     "vitest.config.ts"
   ]

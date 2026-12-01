@@ -16,9 +16,17 @@
     "test:contract": "vitest run contract.test",
     "test": "vitest run",
     "test:integration": "vitest run integration.test --no-file-parallelism",
+    "test:integration:local": "node scripts/test-integration-local.mjs",
     "db:migrate": "node packages/db/src/migrate-cli.ts",
     "db:seed:dev": "node packages/db/src/seed-dev-cli.ts",
     "db:import:reference": "node packages/db/src/reference-import-cli.ts",
+    "db:import:yahoo": "node packages/db/src/yahoo-feed-cli.ts --once",
+    "feed:live": "node packages/db/src/live-feed-cli.ts",
+    "feed:nse": "node packages/db/src/nse-polling-cli.ts",
+    "feed:tradingview": "node packages/db/src/tradingview-cli.ts",
+    "feed:yahoo": "node packages/db/src/yahoo-feed-cli.ts",
+    "feed:moneycontrol": "node packages/db/src/moneycontrol-cli.ts",
+    "feed:multi": "node packages/db/src/multi-feed-cli.ts",
     "build:web": "pnpm --filter @tradesoft/web build"
   },
   "devDependencies": {

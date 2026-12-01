@@ -121,14 +121,32 @@ export function DataManagement({ api, perms }: { api: Api; perms: ReadonlySet<st
   }, []);
   const props = { api, perms, run };
   return (
-    <section>
-      <h2>Data Management</h2>
-      <nav aria-label="Data sections" style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 12,
+        }}
+      >
+        <div>
+          <h2 className="ts-page-title" style={{ margin: '0 0 4px 0' }}>
+            Data Management
+          </h2>
+          <p style={{ color: 'var(--ts-text-secondary)', fontSize: 13, margin: 0 }}>
+            Master reference entities, trading calendars, corporate actions, and classifications.
+          </p>
+        </div>
+      </div>
+      <nav aria-label="Data sections" className="ts-tab-bar" style={{ alignSelf: 'flex-start' }}>
         {SECTIONS.map(([key, label]) => (
           <button
             key={key}
             type="button"
             aria-pressed={section === key}
+            className={`ts-tab-item ${section === key ? 'ts-tab-item-active' : ''}`}
             onClick={() => {
               setSection(key);
               setMessage(null);
@@ -138,30 +156,38 @@ export function DataManagement({ api, perms }: { api: Api; perms: ReadonlySet<st
           </button>
         ))}
       </nav>
-      {message && <p role="status">{message}</p>}
-      {section === 'exchanges' && <Exchanges {...props} />}
-      {section === 'instruments' && <Instruments {...props} />}
-      {section === 'sectors' && <Sectors {...props} />}
-      {section === 'groups' && <Groups {...props} />}
-      {section === 'actions' && <CorporateActions {...props} />}
-    </section>
+      {message && (
+        <div className="ts-alert ts-alert-success" role="status">
+          <div>{message}</div>
+        </div>
+      )}
+      <div className="ts-card" style={{ backgroundColor: 'var(--ts-bg-surface)' }}>
+        {section === 'exchanges' && <Exchanges {...props} />}
+        {section === 'instruments' && <Instruments {...props} />}
+        {section === 'sectors' && <Sectors {...props} />}
+        {section === 'groups' && <Groups {...props} />}
+        {section === 'actions' && <CorporateActions {...props} />}
+      </div>
+    </div>
   );
 }
 
 function Table({ head, children }: { head: string[]; children: ReactNode }) {
   return (
-    <table>
-      <thead>
-        <tr>
-          {head.map((h) => (
-            <th key={h} style={{ textAlign: 'left' }}>
-              {h}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>{children}</tbody>
-    </table>
+    <div className="ts-table-container">
+      <table className="ts-table">
+        <thead>
+          <tr>
+            {head.map((h) => (
+              <th key={h} style={{ textAlign: 'left' }}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
   );
 }
 
@@ -510,7 +536,7 @@ function InstrumentDetail({ api, perms, run, initial }: SectionProps & { initial
   const canWrite = perms.has('instrument:write');
 
   return (
-    <article style={{ border: '1px solid #ddd', padding: 12, margin: '12px 0' }}>
+    <article style={{ border: '1px solid var(--ts-border-medium)', padding: 12, margin: '12px 0' }}>
       <h3>
         {inst.exchangeCode}:{inst.symbol} — {inst.name}
       </h3>
@@ -883,7 +909,7 @@ function Groups({ api, perms, run }: SectionProps) {
         ))}
       </Table>
       {selected && (
-        <article style={{ border: '1px solid #ddd', padding: 12, margin: '12px 0' }}>
+        <article style={{ border: '1px solid var(--ts-border-medium)', padding: 12, margin: '12px 0' }}>
           <h3>
             {selected.name} <small>({selected.code})</small>
           </h3>

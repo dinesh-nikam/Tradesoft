@@ -1,0 +1,14 @@
+{
+  "period": 2,
+  "intermediates": [
+    { "plusDM": 0, "minusDM": 0, "tr": 0 },
+    { "plusDM": 0, "minusDM": 1.5, "tr": 2.0 },
+    { "plusDM": 0.2, "minusDM": 0, "tr": 1.8 },
+    { "plusDM": 0, "minusDM": 0, "tr": 2.0 },
+    { "plusDM": 0, "minusDM": 0.3, "tr": 1.0 }
+  ],
+  "expectedPlusDI": [null, null, "5.263158", "2.564103", "1.694915"],
+  "expectedMinusDI": [null, null, "39.473684", "19.230769", "22.881356"],
+  "expectedDX": [null, null, "76.470588", "76.470588", "86.206897"],
+  "expectedADX": [null, null, null, "76.470588", "81.338742"]
+}

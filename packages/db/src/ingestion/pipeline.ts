@@ -208,7 +208,9 @@ export async function ingestBars(
   batch: { batchId: string; exchangeId: string; correction: boolean },
   bars: CanonicalBar[],
 ): Promise<IngestOutcome> {
-  await c.query('select pg_advisory_xact_lock(hashtext($1))', [`tradesoft:persist:${batch.exchangeId}`]);
+  await c.query('select pg_advisory_xact_lock(ops.lock_key_64($1))', [
+    `tradesoft:persist:${batch.exchangeId}`,
+  ]);
   await c.query('drop table if exists bar_stage');
   await c.query(
     `create temp table bar_stage (
@@ -423,7 +425,7 @@ export interface ReconCheck {
 export async function reconcileBatch(c: pg.ClientBase, root: string, batchId: string): Promise<StepOutcome> {
   const b = await lockBatch(c, batchId);
   if (b.status !== 'PROCESSING') return 'SKIPPED';
-  await c.query('select pg_advisory_xact_lock(hashtext($1))', [`tradesoft:persist:${b.exchangeId}`]);
+  await c.query('select pg_advisory_xact_lock(ops.lock_key_64($1))', [`tradesoft:persist:${b.exchangeId}`]);
   const { bars } = await acceptedBars(c, root, batchId, b);
   await c.query('drop table if exists recon_key');
   await c.query(

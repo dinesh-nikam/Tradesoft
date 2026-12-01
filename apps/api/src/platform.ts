@@ -7,6 +7,12 @@ import { ZodError } from 'zod';
 import { problem, type ErrorCode } from '@tradesoft/contracts';
 import { DomainError } from '@tradesoft/domain';
 import {
+  httpInFlight,
+  httpRequestsTotal,
+  httpRequestDurationSeconds,
+  httpRequestBodyBytes,
+} from '@tradesoft/observability';
+import {
   authenticateApiKey,
   HashingUnavailableError,
   recordSecurityEvent,
@@ -48,11 +54,14 @@ export interface RouteEntry {
 export interface ApiDeps {
   pool: pg.Pool;
   identity: IdentityDeps;
-  isReady?: () => Promise<boolean>;
+  isReady?: (() => Promise<boolean>) | undefined;
   /** Root of the raw-import volume (06 §11.2); defaults to `data`. */
-  importRoot?: string;
+  importRoot?: string | undefined;
   /** Upload ceiling (07 §3.4 UPLOAD_MAX_BYTES); defaults to 200 MiB. */
-  uploadMaxBytes?: number;
+  uploadMaxBytes?: number | undefined;
+  opsMetricsToken?: string | undefined;
+  buildSha?: string | undefined;
+  schemaHeadVersion?: number | undefined;
 }
 
 /** A failure the API reports as a catalogue problem (05 §5). */
@@ -328,8 +337,25 @@ export function registerPlatform(app: FastifyInstance, deps: ApiDeps): void {
   });
 
   app.addHook('onRequest', async (req, reply) => {
+    httpInFlight.inc();
+    (req.raw as unknown as { __startTime: number }).__startTime = performance.now();
     req.correlationId = uuidv7();
     reply.header('x-request-id', req.id);
+  });
+
+  app.addHook('onResponse', async (req, reply) => {
+    httpInFlight.dec();
+    const rawReq = req.raw as unknown as { __startTime?: number };
+    const startTime = rawReq.__startTime ?? performance.now();
+    const duration = (performance.now() - startTime) / 1000;
+    const route = req.routeOptions?.url ?? req.url.split('?')[0] ?? 'unmatched';
+    const statusClass = `${Math.floor(reply.statusCode / 100)}xx`;
+    httpRequestsTotal.inc({ method: req.method, route, status_class: statusClass });
+    httpRequestDurationSeconds.observe({ method: req.method, route }, duration);
+    const contentLength = Number(req.headers['content-length'] ?? 0);
+    if (contentLength > 0) {
+      httpRequestBodyBytes.observe({ route }, contentLength);
+    }
   });
 
   app.addHook('preHandler', async (req, reply) => {

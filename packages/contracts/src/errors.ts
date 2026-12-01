@@ -184,6 +184,7 @@ export const ERROR_CATALOGUE = {
   JOB_NOT_FOUND: { status: 404, title: 'Unknown job' },
   JOB_STATE_INVALID: { status: 409, title: 'Retry or cancel illegal from the current status' },
   JOB_SCHEDULE_NOT_FOUND: { status: 404, title: 'Unknown schedule' },
+  JOB_SCHEDULE_EXISTS: { status: 409, title: 'A schedule with this code already exists' },
   SETTING_NOT_FOUND: { status: 404, title: 'Unknown setting key' },
   SETTING_READ_ONLY: { status: 409, title: 'Boot-time or secret setting cannot be changed via the API' },
   SETTING_VALUE_INVALID: { status: 422, title: "Value fails the setting's schema" },
@@ -200,6 +201,7 @@ export const ERROR_CATALOGUE = {
   USER_NOT_FOUND: { status: 404, title: 'Unknown user' },
   ROLE_NOT_FOUND: { status: 404, title: 'Unknown role' },
   ROLE_BUILTIN_IMMUTABLE: { status: 403, title: 'Built-in roles cannot be deleted' },
+BACKTEST_SWEEP_STATE_INVALID: { status: 409, title: 'Backtest sweep state invalid' },
 } as const satisfies Record<string, { status: number; title: string }>;
 
 export type ErrorCode = keyof typeof ERROR_CATALOGUE;

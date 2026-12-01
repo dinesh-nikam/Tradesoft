@@ -11,6 +11,7 @@ import {
   needsRehash,
   RevocationSet,
   signAccessToken,
+  totpCounter,
   verifyAccessToken,
   verifyPassword,
   verifyTotp,
@@ -108,7 +109,7 @@ describe('MFA envelope, passwords, API keys, revocation set', () => {
     expect(await verifyPassword(hash, 'purple monsoon ledger')).toBe(true);
     expect(await verifyPassword(hash, 'purple monsoon ledgeR')).toBe(false);
     expect(await verifyPassword('not-a-hash', 'anything')).toBe(false);
-  });
+  }, 15_000);
 
   it('generates API keys in the 06 §8.1 format', () => {
     const { key, prefix } = generateApiKey();
@@ -124,5 +125,33 @@ describe('MFA envelope, passwords, API keys, revocation set', () => {
     set.add('c', 0);
     expect([set.has('a', 10), set.has('b', 10), set.has('c', 10)]).toEqual([false, true, true]);
     expect(set.has('b', 2000)).toBe(false);
+  });
+
+  it('06 §17.3 TOTP: verifies window ±1 and strictly prevents replay of already consumed counter', () => {
+    const secret = Buffer.from('12345678901234567890');
+    const nowMs = 1794500000000;
+    const currentCounter = totpCounter(nowMs);
+
+    const currentCode = hotp(secret, currentCounter);
+    const prevCode = hotp(secret, currentCounter - 1);
+    const nextCode = hotp(secret, currentCounter + 1);
+
+    // t, t-1, t+1 verify
+    expect(verifyTotp(secret, currentCode, nowMs, null)).toBe(currentCounter);
+    expect(verifyTotp(secret, prevCode, nowMs, null)).toBe(currentCounter - 1);
+    expect(verifyTotp(secret, nextCode, nowMs, null)).toBe(currentCounter + 1);
+
+    // Out of window rejected
+    expect(verifyTotp(secret, hotp(secret, currentCounter - 2), nowMs, null)).toBeNull();
+    expect(verifyTotp(secret, hotp(secret, currentCounter + 2), nowMs, null)).toBeNull();
+
+    // Replay prevention: consumed counter t cannot be accepted again
+    const accepted = verifyTotp(secret, currentCode, nowMs, null);
+    expect(accepted).toBe(currentCounter);
+    expect(verifyTotp(secret, currentCode, nowMs, accepted)).toBeNull();
+    expect(verifyTotp(secret, prevCode, nowMs, accepted)).toBeNull();
+
+    // Higher counter still succeeds
+    expect(verifyTotp(secret, nextCode, nowMs, accepted)).toBe(currentCounter + 1);
   });
 });

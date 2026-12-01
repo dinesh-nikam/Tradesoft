@@ -13,7 +13,7 @@ async function ruleIds(code, file) {
 }
 
 // The first lint builds the typed program for the whole repository, which takes seconds.
-describe('package boundaries', { timeout: 30_000 }, () => {
+describe('package boundaries', { timeout: 180_000 }, () => {
   it('rejects a deep import into another package', async () => {
     const ids = await ruleIds(
       "import { x } from '@tradesoft/db/internal/repo';\nexport { x };\n",

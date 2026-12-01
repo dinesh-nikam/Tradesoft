@@ -15,6 +15,7 @@ export const BAR_ADAPTERS = [
   'csv.bse.bhavcopy',
   'csv.mcx.eod',
   'csv.ncdex.eod',
+  'csv.nfo.bhavcopy',
 ] as const;
 export type BarAdapter = (typeof BAR_ADAPTERS)[number];
 
@@ -34,6 +35,9 @@ const FIELDS = [
   'open_interest',
   'timeframe',
   'timestamp',
+  'expiry_date',
+  'strike_price',
+  'option_type',
 ] as const;
 type Field = (typeof FIELDS)[number];
 const REQUIRED: Field[] = ['symbol', 'date', 'open', 'high', 'low', 'close', 'volume'];
@@ -63,6 +67,12 @@ const COMMON: Record<string, Field> = {
   open_int: 'open_interest',
   opnintrst: 'open_interest',
   bucket_start: 'timestamp',
+  expiry_dt: 'expiry_date',
+  expiry_date: 'expiry_date',
+  strike_pr: 'strike_price',
+  strike_price: 'strike_price',
+  option_typ: 'option_type',
+  option_type: 'option_type',
 };
 
 // VERIFY_BEFORE_PROD: the legacy exchange column names below are structural for each layout (03 §1.1) and
@@ -73,6 +83,16 @@ const LAYOUT: Record<BarAdapter, Record<string, Field>> = {
   'csv.bse.bhavcopy': { sc_code: 'symbol', no_of_shrs: 'volume', net_turnov: 'turnover' },
   'csv.mcx.eod': { openinterest: 'open_interest' },
   'csv.ncdex.eod': { openinterest: 'open_interest' },
+  'csv.nfo.bhavcopy': {
+    instrument: 'series',
+    expiry_dt: 'expiry_date',
+    strike_pr: 'strike_price',
+    option_typ: 'option_type',
+    contracts: 'volume',
+    val_inlakh: 'turnover',
+    open_int: 'open_interest',
+    timestamp: 'date',
+  },
 };
 
 export interface BatchContext {
@@ -289,7 +309,14 @@ export async function mapBars(
     return n;
   };
 
-  const pending: { bar: Omit<CanonicalBar, 'instrumentId'>; symbol: string; series: string }[] = [];
+  const pending: {
+    bar: Omit<CanonicalBar, 'instrumentId'>;
+    symbol: string;
+    series: string;
+    expiryDate?: string | undefined;
+    strikePrice?: string | undefined;
+    optionType?: string | undefined;
+  }[] = [];
   const rejects: BarReject[] = [];
   const seenKeys = new Set<string>();
   const seriesFor = new Map<string, string>();
@@ -413,9 +440,17 @@ export async function mapBars(
       if (turnover !== undefined && scaled(turnover) < 0n)
         throw new Reject('DECIMAL_INVALID', 'turnover is negative', 'turnover');
 
+      const expiryDateRaw = get('expiry_date');
+      const expiryDate = expiryDateRaw ? date(expiryDateRaw) : undefined;
+      const strikePrice = get('strike_price');
+      const optionType = get('option_type')?.trim().toUpperCase();
+
       pending.push({
         symbol,
         series,
+        expiryDate,
+        strikePrice,
+        optionType,
         bar: {
           rowNumber,
           timeframe,
@@ -438,13 +473,21 @@ export async function mapBars(
       rejects.push({ rowNumber, code: error.code, message: error.message, field: error.field, raw });
     }
   }
-  // Symbols are resolved in one round trip per distinct (symbol, series, date), not one per row.
-  const keyOf = (p: (typeof pending)[number]) => `${p.symbol}|${p.series}|${p.bar.sessionDate}`;
+  // Symbols are resolved in one round trip per distinct (symbol, series, date, contract), not one per row.
+  const keyOf = (p: (typeof pending)[number]) =>
+    `${p.symbol}|${p.series}|${p.bar.sessionDate}|${p.expiryDate ?? ''}|${p.strikePrice ?? ''}|${p.optionType ?? ''}`;
   const distinct = [...new Map(pending.map((p) => [keyOf(p), p])).values()];
   const found = await resolveSymbols(
     c,
     ctx.exchangeCode,
-    distinct.map((p) => ({ symbol: p.symbol, series: p.series, asOf: p.bar.sessionDate })),
+    distinct.map((p) => ({
+      symbol: p.symbol,
+      series: p.series,
+      asOf: p.bar.sessionDate,
+      expiryDate: p.expiryDate,
+      strikePrice: p.strikePrice,
+      optionType: p.optionType,
+    })),
   );
   const resolution = new Map(distinct.map((p, i) => [keyOf(p), found[i]!]));
   // An unknown symbol that names an instrument outside its listing window is not tradable that day (03 §3.2).
@@ -454,10 +497,15 @@ export async function mapBars(
       ? []
       : (
           await c.query<{ k: string }>(
-            `select q.symbol || '|' || q.series || '|' || q.as_of::text as k
-               from unnest($2::text[], $3::text[], $4::date[]) q(symbol, series, as_of)
+            `select q.symbol || '|' || q.series || '|' || q.as_of::text || '|' ||
+                    coalesce(q.expiry_date::text, '') || '|' || coalesce(q.strike_price::text, '') || '|' || coalesce(q.option_type, '') as k
+               from unnest($2::text[], $3::text[], $4::date[], $5::date[], $6::numeric[], $7::text[])
+                 q(symbol, series, as_of, expiry_date, strike_price, option_type)
               where exists (select 1 from ref.instrument i
                              where i.exchange_id = $1 and i.symbol = q.symbol and i.series = q.series
+                               and (q.expiry_date is null or i.expiry_date = q.expiry_date)
+                               and (q.strike_price is null or i.strike_price = q.strike_price)
+                               and (q.option_type is null or i.option_type = q.option_type)
                                and ((i.listing_date is not null and i.listing_date > q.as_of)
                                     or (i.delisting_date is not null and i.delisting_date < q.as_of)))`,
             [
@@ -465,6 +513,9 @@ export async function mapBars(
               unknown.map((p) => p.symbol),
               unknown.map((p) => p.series),
               unknown.map((p) => p.bar.sessionDate),
+              unknown.map((p) => p.expiryDate ?? null),
+              unknown.map((p) => (p.strikePrice ? p.strikePrice : null)),
+              unknown.map((p) => p.optionType ?? null),
             ],
           )
         ).rows.map((r) => r.k),

@@ -1,0 +1,11 @@
+            {audit.report_json.riskAdjusted && (
+              <div style={{ marginTop: 16 }}>
+                <h4 className="ts-label-tech" style={{ color: 'var(--ts-text-secondary)', marginBottom: 10 }}>Risk-Adjusted Metrics</h4>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
+                  <DecimalMetric label="Sharpe ratio" value={audit.report_json.riskAdjusted.sharpeRatio} />
+                  <DecimalMetric label="Sortino ratio" value={audit.report_json.riskAdjusted.sortinoRatio} />
+                  <DecimalMetric label="Calmar ratio" value={audit.report_json.riskAdjusted.calmarRatio} />
+                  <DecimalMetric label="Avg trade quality" value={audit.report_json.avgTradeQuality ?? null} />
+                </div>
+              </div>
+            )}

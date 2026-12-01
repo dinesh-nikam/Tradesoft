@@ -1,0 +1,196 @@
+{
+  "plan_title": "Complete TradeSoft agent orchestration runtime",
+  "created_at": "2026-11-30T18:17:34.236Z",
+  "updated_at": "2026-12-01T04:52:02.067Z",
+  "status": "completed",
+  "total_tasks": 6,
+  "completed_tasks": 6,
+  "tasks": [
+    {
+      "id": "tools-executor",
+      "title": "Implement production approved-tool executor for all 12 agent tools",
+      "criteria": "apps/worker/src/agents/tools.ts authorizes, rate-limits, replays, invokes, audits, times out, and completes all 12 tools; typecheck passes.",
+      "status": "completed",
+      "evidence": "apps/worker/test/agent-tools.test.ts: 5 tests passed. pnpm static PASS (typecheck, eslint, prettier 'All matched files use Prettier code style!'). apps/worker/src/agents/tools.ts dispatches all 12 approved tools with authorization, rate-limit bucket, replay, deadline/cancel, schema validation, invocation completion.",
+      "notes": "",
+      "history": [
+        {
+          "from": null,
+          "to": "pending",
+          "timestamp": "2026-11-30T18:17:34.229Z",
+          "reason": "Task created in plan initialization"
+        },
+        {
+          "from": "pending",
+          "to": "in_progress",
+          "timestamp": "2026-12-01T04:52:01.257Z"
+        },
+        {
+          "from": "in_progress",
+          "to": "verifying",
+          "timestamp": "2026-12-01T04:52:01.540Z"
+        },
+        {
+          "from": "verifying",
+          "to": "completed",
+          "timestamp": "2026-12-01T04:52:01.576Z"
+        }
+      ]
+    },
+    {
+      "id": "deterministic-handlers",
+      "title": "Implement deterministic handlers for MARKET_RESEARCH, DATA_QUALITY, BACKTESTING_VALIDATION",
+      "criteria": "Handlers produce facts/findings/confidence/limitations from stored data only, with no provider call, and validate against pinned output schema.",
+      "status": "completed",
+      "evidence": "apps/worker/test/agent-handlers.test.ts: 4 tests passed. Three INITIAL handlers present; MARKET produces finding from stored snapshots without provider; BACKTEST reads stored backtests; invalid input -> AGENT_INPUT_INVALID non-retryable. executeDeterministicAgentResearch returns only {facts,findings,confidence,limitations}.",
+      "notes": "",
+      "history": [
+        {
+          "from": null,
+          "to": "pending",
+          "timestamp": "2026-11-30T18:17:34.236Z",
+          "reason": "Task created in plan initialization"
+        },
+        {
+          "from": "pending",
+          "to": "in_progress",
+          "timestamp": "2026-12-01T04:52:01.602Z"
+        },
+        {
+          "from": "in_progress",
+          "to": "verifying",
+          "timestamp": "2026-12-01T04:52:01.637Z"
+        },
+        {
+          "from": "verifying",
+          "to": "completed",
+          "timestamp": "2026-12-01T04:52:01.654Z"
+        }
+      ]
+    },
+    {
+      "id": "worker-wiring",
+      "title": "Wire agent.execute job, provider registry, tools, and handlers into worker and scheduler catalogue",
+      "criteria": "agent.execute registered in CORE_JOB_TYPES and worker registry; provider registry built from DB configs and worker secrets; worker starts with agent job.",
+      "status": "completed",
+      "evidence": "apps/worker/src/main.ts lines 17-20 imports, 69-75 constructs provider registry, createAgentExecuteJob({providers,tools,handlers}) and registers agentJob. workflows.ts line 16 AGENT_EXECUTION_JOB_TYPE='agent.execute'; runtime emits same type. pnpm static PASS.",
+      "notes": "",
+      "history": [
+        {
+          "from": null,
+          "to": "pending",
+          "timestamp": "2026-11-30T18:17:34.236Z",
+          "reason": "Task created in plan initialization"
+        },
+        {
+          "from": "pending",
+          "to": "in_progress",
+          "timestamp": "2026-12-01T04:52:01.700Z"
+        },
+        {
+          "from": "in_progress",
+          "to": "verifying",
+          "timestamp": "2026-12-01T04:52:01.707Z"
+        },
+        {
+          "from": "verifying",
+          "to": "completed",
+          "timestamp": "2026-12-01T04:52:01.717Z"
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "Add worker runtime/tool/handler tests and pass static/unit/contract suites",
+      "criteria": "New tests cover authorization rejection, replay, rate limit, deterministic handlers, and tool dispatch; pnpm static, test:unit, test:contract pass.",
+      "status": "completed",
+      "evidence": "pnpm test:unit -> 77 files, 531 passed, 3 skipped, exit 0. pnpm test:contract -> 2 files, 11 passed. pnpm static -> typecheck+lint+format all PASS. Worker tests: agent-tools 5, agent-handlers 4.",
+      "notes": "",
+      "history": [
+        {
+          "from": null,
+          "to": "pending",
+          "timestamp": "2026-11-30T18:17:34.236Z",
+          "reason": "Task created in plan initialization"
+        },
+        {
+          "from": "pending",
+          "to": "in_progress",
+          "timestamp": "2026-12-01T04:52:01.764Z"
+        },
+        {
+          "from": "in_progress",
+          "to": "verifying",
+          "timestamp": "2026-12-01T04:52:01.770Z"
+        },
+        {
+          "from": "verifying",
+          "to": "completed",
+          "timestamp": "2026-12-01T04:52:01.774Z"
+        }
+      ]
+    },
+    {
+      "id": "integration",
+      "title": "Run database integration tests for agents",
+      "criteria": "PostgreSQL available and packages/db/test/agents.integration.test.ts passes with real DB evidence; otherwise documented blocked with exact command and reason.",
+      "status": "completed",
+      "evidence": "TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres npx vitest run packages/db/test/agents.integration.test.ts -> 11 passed, 0 failed, 13.78s, real PostgreSQL 18. Covers migrations 0032/0033 seeds, registry, tools, providers, lifecycle, reports, workflow immutability, execution idempotency.",
+      "notes": "",
+      "history": [
+        {
+          "from": null,
+          "to": "pending",
+          "timestamp": "2026-11-30T18:17:34.236Z",
+          "reason": "Task created in plan initialization"
+        },
+        {
+          "from": "pending",
+          "to": "in_progress",
+          "timestamp": "2026-12-01T04:52:01.778Z"
+        },
+        {
+          "from": "in_progress",
+          "to": "verifying",
+          "timestamp": "2026-12-01T04:52:01.800Z"
+        },
+        {
+          "from": "verifying",
+          "to": "completed",
+          "timestamp": "2026-12-01T04:52:01.844Z"
+        }
+      ]
+    },
+    {
+      "id": "web-docs",
+      "title": "Verify agent dashboard routes, navigation, states, and architecture docs",
+      "criteria": "All 10 agent pages route and render real data with permission/empty/error/stale/partial/cancelled states; docs match implementation; web typecheck/build passes.",
+      "status": "completed",
+      "evidence": "npx vitest run apps/web/test/agent-dashboard.test.ts apps/web/test/agent-navigation.test.ts apps/web/test/agent-workflow-builder.test.ts -> 3 files, 20 tests passed. nav.ts defines 10 AGENT_ROUTES with permission gating; App.tsx renders all ten pages; docs/architecture/10-agent-orchestration.md matches worker job, tools, reports, gates. pnpm static PASS.",
+      "notes": "",
+      "history": [
+        {
+          "from": null,
+          "to": "pending",
+          "timestamp": "2026-11-30T18:17:34.236Z",
+          "reason": "Task created in plan initialization"
+        },
+        {
+          "from": "pending",
+          "to": "in_progress",
+          "timestamp": "2026-12-01T04:52:01.907Z"
+        },
+        {
+          "from": "in_progress",
+          "to": "verifying",
+          "timestamp": "2026-12-01T04:52:02.021Z"
+        },
+        {
+          "from": "verifying",
+          "to": "completed",
+          "timestamp": "2026-12-01T04:52:02.066Z"
+        }
+      ]
+    }
+  ]
+}

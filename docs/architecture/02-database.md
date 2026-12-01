@@ -42,6 +42,7 @@ with `trg_<table>_updated_at` calling `ops.set_updated_at()`.
 create extension if not exists pgcrypto;   -- digest(), gen_random_uuid()
 create extension if not exists citext;     -- case-insensitive email
 create extension if not exists pg_trgm;    -- instrument search
+create extension if not exists btree_gist;  -- temporal exclusion constraints for validity ranges
 
 create schema if not exists iam;        -- identity and access
 create schema if not exists ref;        -- market reference data
@@ -404,7 +405,7 @@ create table ref.instrument (
   is_synthetic        boolean not null default false,
   created_at          timestamptz not null default now(),
   updated_at          timestamptz not null default now(),
-  constraint uq_instrument_symbol unique (exchange_id, symbol, series),
+  constraint uq_instrument_symbol unique nulls not distinct (exchange_id, symbol, series, expiry_date, strike_price, option_type),
   constraint ck_instrument_type check (instrument_type in
     ('EQUITY','INDEX','FUTURE','OPTION','ETF','BOND','CURRENCY','FUND')),
   constraint ck_instrument_asset_class check (asset_class in
@@ -436,7 +437,10 @@ create table ref.symbol_alias (
   valid_to     date,
   reason       text not null default 'SYMBOL_CHANGE',
   created_at   timestamptz not null default now(),
-  constraint ck_symbol_alias_window check (valid_to is null or valid_to >= valid_from)
+  constraint ck_symbol_alias_window check (valid_to is null or valid_to >= valid_from),
+  constraint uq_symbol_alias_no_overlap exclude using gist (
+    exchange_id with =, alias_symbol with =,
+    daterange(valid_from, coalesce(valid_to, 'infinity'::date), '[]') with &&)
 );
 create index ix_symbol_alias_lookup on ref.symbol_alias (exchange_id, alias_symbol, valid_from desc);
 
@@ -448,7 +452,10 @@ create table ref.instrument_sector_membership (
   source         text not null default 'MANUAL',
   created_at     timestamptz not null default now(),
   primary key (instrument_id, sector_id, effective_from),
-  constraint ck_ism_window check (effective_to is null or effective_to >= effective_from)
+  constraint ck_ism_window check (effective_to is null or effective_to >= effective_from),
+  constraint uq_ism_no_overlap exclude using gist (
+    instrument_id with =, sector_id with =,
+    daterange(effective_from, coalesce(effective_to, 'infinity'::date), '[]') with &&)
 );
 create index ix_ism_sector_date on ref.instrument_sector_membership (sector_id, effective_from desc);
 
@@ -675,6 +682,10 @@ create table md.market_bar_history (
   low             numeric(18,4) not null,
   close           numeric(18,4) not null,
   volume          bigint not null,
+  delivery_volume bigint,
+  delivery_pct    numeric(9,4),
+  open_interest   bigint,
+  turnover        numeric(24,4),
   revision        integer not null,
   quality_status  text not null,
   import_batch_id uuid,
@@ -750,6 +761,16 @@ create table md.instrument_stat_52w (
   constraint ck_52w_sessions check (sessions_used > 0 and sessions_used <= 252)
 );
 create index ix_52w_high on md.instrument_stat_52w (as_of_date, pct_from_high);
+
+create table md.dashboard_cache (
+  id                  uuid primary key default gen_random_uuid(),
+  session_date        date not null,
+  exchange_code       text not null,
+  payload             jsonb not null,
+  generated_at        timestamptz not null default now(),
+  constraint uq_dashboard_cache unique (session_date, exchange_code)
+);
+create index ix_dashboard_cache_date on md.dashboard_cache (session_date desc);
 ```
 
 ### 5.4 `an` — Analytics
@@ -776,6 +797,9 @@ create table an.indicator_snapshot (
   as_of_bucket       timestamptz not null,
   session_date       date not null,
   params_hash        text not null,
+  open               numeric(18,4) not null default 0,
+  high               numeric(18,4) not null default 0,
+  low                numeric(18,4) not null default 0,
   close              numeric(18,4) not null,
   prev_close         numeric(18,4),
   volume             bigint not null,
@@ -797,6 +821,8 @@ create table an.indicator_snapshot (
   bb_upper_20_2      numeric(18,6),
   bb_middle_20_2     numeric(18,6),
   bb_lower_20_2      numeric(18,6),
+  avg_volume_5       numeric(20,2),
+  avg_volume_10      numeric(20,2),
   avg_volume_20      numeric(20,2),
   avg_volume_50      numeric(20,2),
   high_252           numeric(18,4),
@@ -812,6 +838,7 @@ create index ix_indicator_snapshot_scan on an.indicator_snapshot (timeframe, par
 create index ix_indicator_snapshot_rsi on an.indicator_snapshot (timeframe, rsi_14);
 create index ix_indicator_snapshot_adx on an.indicator_snapshot (timeframe, adx_14);
 create index ix_indicator_snapshot_52w on an.indicator_snapshot (timeframe, pct_from_high_252);
+create index ix_indicator_snapshot_vol_spike on an.indicator_snapshot (timeframe, volume, avg_volume_20);
 
 create table an.renko_brick_set (
   id                uuid primary key default gen_random_uuid(),
@@ -899,7 +926,7 @@ create table an.rs_snapshot (
   member_count        integer not null default 0,
   computed_at         timestamptz not null default now(),
   constraint uq_rs_snapshot unique
-    (group_id, base_instrument_id, as_of_date, window_days, methodology_version),
+    (group_id, base_instrument_id, as_of_date, window_days, methodology_version, price_mode),
   constraint ck_rs_window check (window_days in (21, 63, 126, 252)),
   constraint ck_rs_price_mode check (price_mode in ('ADJUSTED','RAW'))
 );
@@ -942,6 +969,17 @@ create table an.analytics_watermark (
     ('INDICATORS','RENKO','SNAPSHOT','STATS_52W'))
 );
 create index ix_watermark_dataset on an.analytics_watermark (dataset, computed_through);
+
+create table an.indicator_state (
+  instrument_id   uuid not null references ref.instrument(id) on delete cascade,
+  timeframe       text not null references ref.timeframe(code) on delete restrict,
+  as_of_bucket    timestamptz not null,
+  indicator_code  text not null,
+  params_hash     text not null,
+  state_data      jsonb not null,
+  updated_at      timestamptz not null default now(),
+  primary key (instrument_id, timeframe, indicator_code, params_hash)
+);
 ```
 
 ### 5.5 `scan` — Scanners and saved views
@@ -1261,11 +1299,11 @@ begin
   if new.revision > old.revision then
     insert into md.market_bar_history (
       instrument_id, timeframe, bucket_start, session_date,
-      open, high, low, close, volume, revision, quality_status,
+      open, high, low, close, volume, delivery_volume, delivery_pct, open_interest, turnover, revision, quality_status,
       import_batch_id, superseded_by)
     values (
       old.instrument_id, old.timeframe, old.bucket_start, old.session_date,
-      old.open, old.high, old.low, old.close, old.volume, old.revision,
+      old.open, old.high, old.low, old.close, old.volume, old.delivery_volume, old.delivery_pct, old.open_interest, old.turnover, old.revision,
       old.quality_status, old.import_batch_id, new.import_batch_id);
   end if;
   return new;

@@ -44,6 +44,9 @@ importers:
       '@tradesoft/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@tradesoft/engines':
+        specifier: workspace:*
+        version: link:../../packages/engines
       '@tradesoft/observability':
         specifier: workspace:*
         version: link:../../packages/observability
@@ -63,6 +66,19 @@ importers:
       '@tradesoft/testing':
         specifier: workspace:*
         version: link:../../packages/testing
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+
+  apps/mcp:
+    dependencies:
+      '@tradesoft/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+    devDependencies:
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
@@ -88,6 +104,12 @@ importers:
 
   apps/web:
     dependencies:
+      '@tradesoft/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      lightweight-charts:
+        specifier: ^5.3.0
+        version: 5.3.0
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -113,12 +135,18 @@ importers:
       '@tradesoft/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@tradesoft/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@tradesoft/db':
         specifier: workspace:*
         version: link:../../packages/db
       '@tradesoft/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      decimal.js:
+        specifier: 10.6.0
+        version: 10.6.0
       pg:
         specifier: 8.23.1
         version: 8.23.1
@@ -147,15 +175,24 @@ importers:
 
   packages/db:
     dependencies:
+      '@tradesoft/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@tradesoft/domain':
         specifier: workspace:*
         version: link:../domain
+      '@tradesoft/engines':
+        specifier: workspace:*
+        version: link:../engines
       '@tradesoft/observability':
         specifier: workspace:*
         version: link:../observability
       croner:
         specifier: 11.0.0
         version: 11.0.0
+      decimal.js:
+        specifier: 10.6.0
+        version: 10.6.0
       pg:
         specifier: 8.23.1
         version: 8.23.1
@@ -168,6 +205,15 @@ importers:
         version: 8.23.1
 
   packages/domain:
+    dependencies:
+      '@tradesoft/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      decimal.js:
+        specifier: 10.6.0
+        version: 10.6.0
+
+  packages/engines:
     dependencies:
       '@tradesoft/contracts':
         specifier: workspace:*
@@ -1193,6 +1239,9 @@ packages:
     resolution: {integrity: sha512-KfYbmpRm0VbLjEvVa9yGwCi9GI34xvi7A/HXYWQO65CSD2u3MczUJSuwXKFIxlGsgBQizV9q5J9NHj4VG0n+pA==}
     engines: {node: '>=12.0.0'}
 
+  fancy-canvas@2.1.0:
+    resolution: {integrity: sha512-nifxXJ95JNLFR2NgRV4/MxVP45G9909wJTEKz5fg/TZS20JJZA6hfgRVh/bC9bwl2zBtBNcYPjiBE4njQHVBwQ==}
+
   fast-decode-uri-component@1.0.1:
     resolution: {integrity: sha512-WKgKWg5eUxvRZGwW8FvfbaH7AXSh2cL+3j5fMGzUMCxWBJ3dV3a7Wz8y2f/uQ0e3B6WmodD3oS54jTQ9HVTIIg==}
 
@@ -1347,6 +1396,9 @@ packages:
 
   light-my-request@6.8.0:
     resolution: {integrity: sha512-5Q8PjoSEdtGIB8fikZsTem5vgRo4F2mR6vUKTDW/H1g6MtAt8e3duQbg/QxL5yzg6BZhor2KOUm3hhWMWLTZwg==}
+
+  lightweight-charts@5.3.0:
+    resolution: {integrity: sha512-w16fu2/FteUkIJdgc9G2tOCKs1fwFSqnqF8+kMgHGv0uGIfcfpEJhziSaQbML1yrkbeg4nQXV3msjmhBzhLNhw==}
 
   locate-path@6.0.0:
     resolution: {integrity: sha512-iPZK6eYjbxRu3uB4/WZ3EsEIMJFMqAoopl3R+zuq0UjcAm/MO6KCweDgPfP3elTztoKP3KtnVHxTn2NHBSDVUw==}
@@ -2736,6 +2788,8 @@ snapshots:
 
   expect-type@1.4.0: {}
 
+  fancy-canvas@2.1.0: {}
+
   fast-decode-uri-component@1.0.1: {}
 
   fast-deep-equal@3.1.3: {}
@@ -2882,6 +2936,10 @@ snapshots:
       cookie: 2.0.1
       process-warning: 5.1.1
       set-cookie-parser: 3.2.2
+
+  lightweight-charts@5.3.0:
+    dependencies:
+      fancy-canvas: 2.1.0
 
   locate-path@6.0.0:
     dependencies:

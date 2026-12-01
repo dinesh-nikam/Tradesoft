@@ -1,0 +1,57 @@
+{
+    email admin@tradesoft.internal
+    admin off
+}
+
+{$PUBLIC_DOMAIN:tradesoft.internal} {
+    encode gzip zstd
+
+    header {
+        Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none';"
+    }
+
+    # Public liveness and readiness probe routes
+    handle /healthz {
+        reverse_proxy api:3000
+    }
+
+    handle /readyz {
+        reverse_proxy api:3000 {
+            health_uri /readyz
+            health_interval 5s
+            health_timeout 2s
+        }
+    }
+
+    # Bearer-token protected Prometheus metrics endpoint
+    handle /metrics {
+        reverse_proxy api:3000
+    }
+
+    # Business API & CSV upload routes with 20MB ceiling (07 §3.4)
+    handle /api/* {
+        request_body {
+            max_size 20MB
+        }
+        reverse_proxy api:3000 {
+            lb_policy round_robin
+            fail_duration 10s
+        }
+    }
+
+    # React 19 SPA static assets and HTML5 routing fallback
+    handle {
+        root * /var/www/html
+        try_files {path} /index.html
+        file_server
+    }
+
+    log {
+        output stdout
+        format json
+    }
+}

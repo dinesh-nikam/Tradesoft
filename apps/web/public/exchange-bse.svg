@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40" fill="none">
+  <rect width="120" height="40" rx="6" fill="#17251f" stroke="#244c3b" stroke-width="1"/>
+  <circle cx="22" cy="20" r="10" fill="#e6efe9"/>
+  <path d="M17 15H24C25.5 15 26.5 16 26.5 17.5C26.5 19 25.5 20 24 20H17V15ZM17 20H24.5C26 20 27 21 27 22.5C27 24 26 25 24.5 25H17V20Z" stroke="#244c3b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <text x="38" y="22" font-family="'Geist Sans', sans-serif" font-size="12" font-weight="700" fill="#ffffff" letter-spacing="0.05em">BSE</text>
+  <text x="38" y="31" font-family="'Geist Sans', sans-serif" font-size="8" font-weight="500" fill="#78947b">ALL EXCHANGES</text>
+</svg>

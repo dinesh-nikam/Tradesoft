@@ -66,6 +66,14 @@ describe.skipIf(!adminUrl)('job runtime', () => {
         [id],
       )
     ).rows;
+  const waitForStatus = async (id: string, statuses: readonly string[]) => {
+    for (let i = 0; i < 200; i++) {
+      const current = await job(id);
+      if (statuses.includes(current.status)) return current;
+      await sleep(25);
+    }
+    return job(id);
+  };
 
   beforeAll(async () => {
     db = await createScratchDatabase(adminUrl!);
@@ -282,5 +290,226 @@ describe.skipIf(!adminUrl)('job runtime', () => {
       "select key from ops.system_setting where key like 'test.%'",
     );
     expect(rows).toEqual([{ key: 'test.ok' }]);
+  });
+
+  it('commits nontransactional writes before retrying and dead-lettering', async () => {
+    const pool = new pg.Pool({ connectionString: db.url, max: 4 });
+    const write: JobDefinition<{ key: string }> = {
+      type: 'test.nontransactional.write',
+      payloadVersion: 1,
+      payloadSchema: { parse: (u) => u as { key: string } },
+      queue: 'default',
+      executionMode: 'nontransactional',
+      maxAttempts: 2,
+      baseDelayMs: 5_000,
+      maxDelayMs: 5_000,
+      idempotencyKey: (p) => p.key,
+      lockScope: (p) => `test:nontransactional:${p.key}`,
+      async handle(p, ctx) {
+        await ctx.client.query("insert into ops.system_setting (key, value) values ($1, '1')", [
+          `test.${p.key}.${ctx.attempt}`,
+        ]);
+        throw new RetryableError('failed after an autocommit write');
+      },
+    };
+    const { id } = await enqueue(client, {
+      ...spec('nontransactional'),
+      type: write.type,
+      payload: { key: 'nontransactional' },
+      maxAttempts: 2,
+    });
+    const stop = new AbortController();
+    const worker = runWorker({
+      pool,
+      registry: new Map([[write.type, write]]),
+      queues: ['default'],
+      workerId: 'w-nontransactional',
+      concurrency: 1,
+      log: silent,
+      signal: stop.signal,
+      pollMs: 10,
+    });
+    try {
+      const first = await waitForStatus(id, ['QUEUED', 'DEAD_LETTER']);
+      expect(first).toMatchObject({ status: 'QUEUED', attempts: 1 });
+      expect(
+        (
+          await client.query<{ key: string }>('select key from ops.system_setting where key = $1', [
+            'test.nontransactional.1',
+          ])
+        ).rows,
+      ).toEqual([{ key: 'test.nontransactional.1' }]);
+
+      await client.query('update ops.job set run_after = now() where id = $1', [id]);
+      const dead = await waitForStatus(id, ['DEAD_LETTER']);
+      expect(dead).toMatchObject({ status: 'DEAD_LETTER', attempts: 2 });
+      expect(dead.completed_at).not.toBeNull();
+      expect(dead.last_error!.attempt).toBe(2);
+      expect(await attempts(id)).toEqual([
+        { attempt_no: 1, status: 'FAILED' },
+        { attempt_no: 2, status: 'FAILED' },
+      ]);
+      const { rows } = await client.query<{ key: string }>(
+        "select key from ops.system_setting where key like 'test.nontransactional.%' order by key",
+      );
+      expect(rows).toEqual([{ key: 'test.nontransactional.1' }, { key: 'test.nontransactional.2' }]);
+    } finally {
+      stop.abort();
+      await worker;
+      await pool.end();
+    }
+  });
+
+  it('composes job cancellation with worker shutdown signals', async () => {
+    const pool = new pg.Pool({ connectionString: db.url, max: 4 });
+    const cancellation = new AbortController();
+    let markCancelStarted!: () => void;
+    let markShutdownStarted!: () => void;
+    const cancelStarted = new Promise<void>((resolve) => {
+      markCancelStarted = resolve;
+    });
+    const shutdownStarted = new Promise<void>((resolve) => {
+      markShutdownStarted = resolve;
+    });
+    const waitForAbort = (signal: AbortSignal) =>
+      new Promise<void>((resolve) => {
+        if (signal.aborted) resolve();
+        else signal.addEventListener('abort', () => resolve(), { once: true });
+      });
+    let cancelObserved = false;
+    let shutdownObserved = false;
+    const cancel: JobDefinition<{ key: string }> = {
+      type: 'test.cancel.signal',
+      payloadVersion: 1,
+      payloadSchema: { parse: (u) => u as { key: string } },
+      queue: 'default',
+      executionMode: 'nontransactional',
+      maxAttempts: 1,
+      baseDelayMs: 1,
+      maxDelayMs: 1,
+      idempotencyKey: (p) => p.key,
+      runtimeContext: () => ({ signal: cancellation.signal }),
+      async handle(_p, ctx) {
+        markCancelStarted();
+        await waitForAbort(ctx.signal);
+        cancelObserved = ctx.signal.aborted;
+      },
+    };
+    const shutdown: JobDefinition<{ key: string }> = {
+      type: 'test.shutdown.signal',
+      payloadVersion: 1,
+      payloadSchema: { parse: (u) => u as { key: string } },
+      queue: 'default',
+      executionMode: 'nontransactional',
+      maxAttempts: 1,
+      baseDelayMs: 1,
+      maxDelayMs: 1,
+      idempotencyKey: (p) => p.key,
+      async handle(_p, ctx) {
+        markShutdownStarted();
+        await waitForAbort(ctx.signal);
+        shutdownObserved = ctx.signal.aborted;
+      },
+    };
+    const cancelJobRow = await enqueue(client, {
+      ...spec('cancel-signal'),
+      type: cancel.type,
+      payload: { key: 'cancel-signal' },
+      maxAttempts: 1,
+    });
+    const shutdownJobRow = await enqueue(client, {
+      ...spec('shutdown-signal'),
+      type: shutdown.type,
+      payload: { key: 'shutdown-signal' },
+      maxAttempts: 1,
+    });
+    const stop = new AbortController();
+    const worker = runWorker({
+      pool,
+      registry: new Map([
+        [cancel.type, cancel],
+        [shutdown.type, shutdown],
+      ]),
+      queues: ['default'],
+      workerId: 'w-signals',
+      concurrency: 2,
+      log: silent,
+      signal: stop.signal,
+      pollMs: 10,
+    });
+    try {
+      await Promise.all([cancelStarted, shutdownStarted]);
+      cancellation.abort(new Error('cancel this job'));
+      expect((await waitForStatus(cancelJobRow.id, ['COMPLETED', 'DEAD_LETTER'])).status).toBe('COMPLETED');
+      expect(cancelObserved).toBe(true);
+      expect(shutdownObserved).toBe(false);
+
+      stop.abort();
+      await worker;
+      expect((await job(shutdownJobRow.id)).status).toBe('COMPLETED');
+      expect(shutdownObserved).toBe(true);
+    } finally {
+      stop.abort();
+      await worker;
+      await pool.end();
+    }
+  });
+
+  it('aborts the handler signal when its payload-derived deadline expires', async () => {
+    const pool = new pg.Pool({ connectionString: db.url, max: 4 });
+    const deadline = new Date(Date.now() + 100);
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    let observedDeadline: Date | undefined;
+    let observedReason: unknown;
+    const timed: JobDefinition<{ key: string }> = {
+      type: 'test.deadline.signal',
+      payloadVersion: 1,
+      payloadSchema: { parse: (u) => u as { key: string } },
+      queue: 'default',
+      maxAttempts: 1,
+      baseDelayMs: 1,
+      maxDelayMs: 1,
+      idempotencyKey: (p) => p.key,
+      runtimeContext: () => ({ deadline }),
+      async handle(_p, ctx) {
+        observedDeadline = ctx.deadline;
+        markStarted();
+        await new Promise<void>((resolve) => {
+          if (ctx.signal.aborted) resolve();
+          else ctx.signal.addEventListener('abort', () => resolve(), { once: true });
+        });
+        observedReason = ctx.signal.reason;
+      },
+    };
+    const { id } = await enqueue(client, {
+      ...spec('deadline-signal'),
+      type: timed.type,
+      payload: { key: 'deadline-signal' },
+      maxAttempts: 1,
+    });
+    const stop = new AbortController();
+    const worker = runWorker({
+      pool,
+      registry: new Map([[timed.type, timed]]),
+      queues: ['default'],
+      workerId: 'w-deadline',
+      concurrency: 1,
+      log: silent,
+      signal: stop.signal,
+      pollMs: 10,
+    });
+    try {
+      await started;
+      expect((await waitForStatus(id, ['COMPLETED', 'DEAD_LETTER'])).status).toBe('COMPLETED');
+      expect(observedDeadline).toBe(deadline);
+      expect(observedReason).toMatchObject({ name: 'TimeoutError' });
+    } finally {
+      stop.abort();
+      await worker;
+      await pool.end();
+    }
   });
 });

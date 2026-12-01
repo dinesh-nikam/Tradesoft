@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import { DomainError } from '@tradesoft/domain';
+import { resolveDynamicGroup } from '../analytics/dynamic-groups.ts';
 
 /**
  * Market Reference read surface (00 §5): symbol resolution, calendar and effective-dated memberships.
@@ -18,7 +19,15 @@ export type SymbolResolution =
  */
 export async function resolveSymbol(
   c: pg.ClientBase,
-  q: { exchangeCode: string; symbol: string; series?: string; asOf: string },
+  q: {
+    exchangeCode: string;
+    symbol: string;
+    series?: string | undefined;
+    asOf: string;
+    expiryDate?: string | undefined;
+    strikePrice?: string | undefined;
+    optionType?: string | undefined;
+  },
 ): Promise<SymbolResolution> {
   return (await resolveSymbols(c, q.exchangeCode, [q]))[0]!;
 }
@@ -27,18 +36,33 @@ export async function resolveSymbol(
 export async function resolveSymbols(
   c: pg.ClientBase,
   exchangeCode: string,
-  queries: readonly { symbol: string; series?: string; asOf: string }[],
+  queries: readonly {
+    symbol: string;
+    series?: string | undefined;
+    asOf: string;
+    expiryDate?: string | undefined;
+    strikePrice?: string | undefined;
+    optionType?: string | undefined;
+  }[],
 ): Promise<SymbolResolution[]> {
   if (queries.length === 0) return [];
   const { rows } = await c.query<{ ids: string[] }>(
     `with ex as (select id from ref.exchange where code = $1),
-          q as (select * from unnest($2::text[], $3::text[], $4::date[]) with ordinality t(symbol, series, as_of, n))
+          q as (select * from unnest(
+            $2::text[], $3::text[], $4::date[],
+            $5::date[], $6::numeric[], $7::text[]
+          ) with ordinality t(symbol, series, as_of, expiry_date, strike_price, option_type, n))
      select coalesce(array_agg(distinct m.id) filter (where m.id is not null), '{}') as ids
        from q
        left join lateral (
          select i.id::text as id
            from ref.instrument i
-          where i.exchange_id = (select id from ex) and i.symbol = q.symbol and i.series = q.series
+          where i.exchange_id = (select id from ex)
+            and i.symbol = q.symbol
+            and i.series = q.series
+            and (q.expiry_date is null or i.expiry_date = q.expiry_date)
+            and (q.strike_price is null or i.strike_price = q.strike_price)
+            and (q.option_type is null or i.option_type = q.option_type)
             and (i.listing_date is null or i.listing_date <= q.as_of)
             and (i.delisting_date is null or i.delisting_date >= q.as_of)
             and coalesce((select max(a.valid_to) from ref.symbol_alias a
@@ -47,7 +71,12 @@ export async function resolveSymbols(
          union
          select i.id::text
            from ref.symbol_alias a join ref.instrument i on i.id = a.instrument_id
-          where a.exchange_id = (select id from ex) and a.alias_symbol = q.symbol and i.series = q.series
+          where a.exchange_id = (select id from ex)
+            and a.alias_symbol = q.symbol
+            and i.series = q.series
+            and (q.expiry_date is null or i.expiry_date = q.expiry_date)
+            and (q.strike_price is null or i.strike_price = q.strike_price)
+            and (q.option_type is null or i.option_type = q.option_type)
             and a.valid_from <= q.as_of and (a.valid_to is null or a.valid_to >= q.as_of)) m on true
       group by q.n
       order by q.n`,
@@ -56,6 +85,9 @@ export async function resolveSymbols(
       queries.map((q) => q.symbol),
       queries.map((q) => q.series ?? ''),
       queries.map((q) => q.asOf),
+      queries.map((q) => q.expiryDate ?? null),
+      queries.map((q) => (q.strikePrice ? q.strikePrice : null)),
+      queries.map((q) => q.optionType ?? null),
     ],
   );
   return rows.map(({ ids }): SymbolResolution => {
@@ -189,9 +221,18 @@ export async function resolveGroup(
     [groupId],
   );
   if (!group[0]) throw new DomainError('GROUP_NOT_FOUND', 'No such group');
-  // shortcut: dynamic rules are resolved by the Phase 10 rule engine; until then they cannot be resolved.
-  if (group[0].isDynamic)
-    throw new DomainError('GROUP_DYNAMIC_RULE_INVALID', 'Dynamic groups are resolved from Phase 10');
+  if (group[0].isDynamic) {
+    const { rows: mat } = await c.query<{ id: string }>(
+      `select distinct m.instrument_id::text as id
+         from ref.market_group_member m join ref.instrument i on i.id = m.instrument_id
+        where m.group_id = $1 and m.added_on <= $2::date and (m.removed_on is null or m.removed_on > $2::date)
+          and ($3 or i.delisting_date is null or i.delisting_date >= $2::date)
+        order by 1`,
+      [groupId, asOf, opts.includeDelisted ?? false],
+    );
+    if (mat.length > 0) return mat.map((r) => r.id);
+    return resolveDynamicGroup(c, groupId, asOf);
+  }
   const { rows } = await c.query<{ id: string }>(
     `select distinct m.instrument_id::text as id
        from ref.market_group_member m join ref.instrument i on i.id = m.instrument_id

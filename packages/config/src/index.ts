@@ -6,6 +6,44 @@ export type Service = 'api' | 'worker' | 'scheduler';
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace'] as const;
 
+const providerPrice = z
+  .string()
+  .regex(
+    /^(?:0|[1-9]\d{0,5})(?:\.\d{1,6})?$/,
+    'Expected a nonnegative decimal string with at most 6 integer and 6 fraction digits',
+  );
+const providerModel = z.string().trim().min(1).max(128);
+const providerBaseUrl = z.url();
+const enabledSetting = z.preprocess(
+  (value) => (value === 'true' ? true : value === 'false' ? false : value),
+  z.boolean().default(false),
+);
+
+// Provider settings are parsed only for the worker. API and scheduler processes must not
+// acquire provider configuration accidentally through a shared environment file.
+const workerProviderConfigSchema = z.object({
+  OPENAI_BASE_URL: providerBaseUrl.default('https://api.openai.com/v1'),
+  ANTHROPIC_BASE_URL: providerBaseUrl.default('https://api.anthropic.com/v1'),
+  GEMINI_BASE_URL: providerBaseUrl.default('https://generativelanguage.googleapis.com/v1beta'),
+  LOCAL_BASE_URL: providerBaseUrl.optional(),
+  OPENAI_MODEL: providerModel.optional(),
+  ANTHROPIC_MODEL: providerModel.optional(),
+  GEMINI_MODEL: providerModel.optional(),
+  LOCAL_MODEL: providerModel.optional(),
+  OPENAI_INPUT_PRICE_PER_MILLION: providerPrice.optional(),
+  OPENAI_OUTPUT_PRICE_PER_MILLION: providerPrice.optional(),
+  ANTHROPIC_INPUT_PRICE_PER_MILLION: providerPrice.optional(),
+  ANTHROPIC_OUTPUT_PRICE_PER_MILLION: providerPrice.optional(),
+  GEMINI_INPUT_PRICE_PER_MILLION: providerPrice.optional(),
+  GEMINI_OUTPUT_PRICE_PER_MILLION: providerPrice.optional(),
+  LOCAL_INPUT_PRICE_PER_MILLION: providerPrice.optional(),
+  LOCAL_OUTPUT_PRICE_PER_MILLION: providerPrice.optional(),
+  LOCAL_AI_ENABLED: enabledSetting,
+  AI_PROVIDER_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(900_000).default(60_000),
+  AI_PROVIDER_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(1).max(1_000_000).default(8_192),
+});
+export type WorkerProviderConfig = z.infer<typeof workerProviderConfigSchema>;
+
 // 07 §3.4: validated, loggable configuration.
 const configSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -29,7 +67,9 @@ const configSchema = z.object({
   OTEL_EXPORTER_OTLP_ENDPOINT: z.url().optional(),
   BUILD_SHA: z.string().min(1).default('dev'),
 });
-export type Config = z.infer<typeof configSchema> & { DATABASE_POOL_MAX: number };
+export type Config = z.infer<typeof configSchema> & {
+  DATABASE_POOL_MAX: number;
+} & Partial<WorkerProviderConfig>;
 
 const REQUIRED_CONFIG: Record<Service, (keyof Config)[]> = {
   api: ['PUBLIC_ORIGIN'],
@@ -46,7 +86,11 @@ export type SecretName =
   | 'MFA_ENCRYPTION_KEY'
   | 'CURSOR_SECRET'
   | 'OPS_METRICS_TOKEN'
-  | 'SMTP_PASSWORD';
+  | 'SMTP_PASSWORD'
+  | 'OPENAI_API_KEY'
+  | 'ANTHROPIC_API_KEY'
+  | 'GEMINI_API_KEY'
+  | 'LOCAL_API_KEY';
 const REQUIRED_SECRETS: Record<Service, SecretName[]> = {
   api: [
     'DATABASE_URL',
@@ -60,7 +104,7 @@ const REQUIRED_SECRETS: Record<Service, SecretName[]> = {
 };
 const OPTIONAL_SECRETS: Record<Service, SecretName[]> = {
   api: ['JWT_SIGNING_KEY_PREVIOUS'],
-  worker: [],
+  worker: ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'LOCAL_API_KEY'],
   scheduler: [],
 };
 const RANDOM_SECRETS: SecretName[] = ['MFA_ENCRYPTION_KEY', 'CURSOR_SECRET', 'OPS_METRICS_TOKEN'];
@@ -130,10 +174,24 @@ export function loadConfig(options: LoadOptions): LoadedConfig {
   if (!parsed.success) {
     for (const issue of parsed.error.issues) problems.push(`${issue.path.join('.')}: ${issue.message}`);
   }
+  const providerKeys = service === 'worker' ? Object.keys(workerProviderConfigSchema.shape) : [];
+  const providerInput = Object.fromEntries(providerKeys.map((k) => [k, env[k] === '' ? undefined : env[k]]));
+  const parsedProviders =
+    service === 'worker' ? workerProviderConfigSchema.safeParse(providerInput) : undefined;
+  if (parsedProviders && !parsedProviders.success) {
+    for (const issue of parsedProviders.error.issues) {
+      problems.push(`${issue.path.join('.')}: ${issue.message}`);
+    }
+  }
+  const providerDefaults = service === 'worker' ? workerProviderConfigSchema.parse({}) : {};
   const config = {
     ...(parsed.success ? parsed.data : configSchema.parse({})),
+    ...(parsedProviders?.success ? parsedProviders.data : providerDefaults),
     DATABASE_POOL_MAX: parsed.data?.DATABASE_POOL_MAX ?? POOL_DEFAULT[service],
   } as Config;
+  if (service === 'worker' && config.LOCAL_AI_ENABLED && !config.LOCAL_BASE_URL) {
+    problems.push('LOCAL_BASE_URL: required when LOCAL_AI_ENABLED is true');
+  }
   for (const key of REQUIRED_CONFIG[service]) {
     if (config[key] === undefined) problems.push(`${key}: required for ${service}`);
   }

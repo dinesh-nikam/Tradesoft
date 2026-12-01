@@ -501,13 +501,33 @@ Two steps, so that a user cannot be locked out by a half-finished enrolment (BR-
 
 The original `ck_app_user_mfa` required `totp_secret_ct` and `totp_enrolled_at` to be null together, which
 forbade exactly this pending state; migration `0015_identity` replaces it with "an enrolled account has a
-secret". Recovery codes are ten single-use `xxxxx-xxxxx` Crockford base32 codes, stored as SHA-256.
+secret". Recovery codes are ten single-use `xxxxx-xxxxx` Crockford base32 codes, stored as SHA-256 in `iam.mfa_recovery_code`.
 
 A pending secret expires after **24 hours**: a background job nulls `totp_secret_ct` where `totp_enrolled_at is null` and the row is older than 24 hours, so an abandoned enrolment does not leave a credential in the database indefinitely.
 
 `DELETE /auth/mfa` requires **both** the account password and a current TOTP code. Requiring only the password would let a stolen session downgrade the account's second factor.
 
-### 6.4 Challenge binding and replay prevention
+### 6.4 Recovery code consumption workflow
+
+When a user loses access to their authenticator device, recovery codes provide a single-use escape hatch:
+
+1. **Submission:** During an MFA challenge (`iam.mfa_challenge`), the user submits `POST /api/v1/auth/mfa/verify` with `{ challengeId, recoveryCode }` instead of a 6-digit TOTP code.
+2. **Canonicalization:** The code is stripped of hyphens, spaces, and whitespace, then converted to uppercase.
+3. **Atomic Verification:** Inside a serializable transaction with a row lock:
+   ```sql
+   UPDATE iam.mfa_recovery_code
+   SET used_at = now()
+   WHERE user_id = $userId
+     AND code_hash = digest($normalizedCode, 'sha256')
+     AND used_at IS NULL
+   RETURNING id;
+   ```
+4. **Challenge Consumption & Audit:** If a row is returned, the challenge is marked consumed (`consumed_at = now()`), session tokens are issued, security event `MFA_RECOVERY_CODE_USED` is emitted, and audit event `user.mfa.recovery_code_used` is appended to the tamper-evident hash chain.
+5. **Brute-force Protection:** Invalid recovery code attempts increment the challenge `attempts` counter. 5 failed attempts invalidate the challenge immediately (`AUTH_MFA_CHALLENGE_EXPIRED`).
+6. **Depletion Warning:** If the remaining unused count for the user drops below 3, the response includes `X-TradeSoft-MFA-Warning: recovery_codes_low` and the UI prompts the user to re-generate codes.
+7. **Regeneration:** An authenticated user with an active session can invoke `POST /auth/mfa/recovery-codes/regenerate` (requiring current password + valid TOTP code), which atomically invalidates any unused existing codes and issues 10 new codes.
+
+### 6.5 Challenge binding and replay prevention
 
 `POST /auth/login` with a correct password and `totp_enrolled_at is not null` returns `202 { challengeId, methods, expiresAt }` and creates an `iam.mfa_challenge` row:
 
@@ -527,7 +547,7 @@ Binding to `(ip_hash, ua_hash)` means a challenge id leaked through a log or a s
 
 Without this column, a code phished in real time stays valid for the remainder of its window.
 
-### 6.5 Mandatory MFA for administrators
+### 6.6 Mandatory MFA for administrators
 
 `ADMIN` holders must have `totp_enrolled_at is not null` to obtain a token. The check is in the auth service, after password verification and before session creation:
 
@@ -536,7 +556,7 @@ if (user.roles includes 'ADMIN' && user.totp_enrolled_at == null) → 202 { enro
 ```
 
 with no session row created and no cookie set. The `challengeId` is an `iam.mfa_challenge` row bound to this
-password verification (§6.4); it is the only credential `/auth/mfa/enroll` and `/auth/mfa/confirm` accept from a
+password verification (§6.5); it is the only credential `/auth/mfa/enroll` and `/auth/mfa/confirm` accept from a
 user without a session. It is valid only from the same IP and user agent, for 5 minutes and 5 wrong codes, and
 only while the user has not enrolled. A successful confirmation consumes it and issues the session in the same
 transaction (decided in Phase 3; the routes are declared `public` and authorise inside the handler). The SPA routes to enrolment. This is a **policy** check, not a permission: an admin without MFA is not "an admin with fewer permissions", they are an admin who cannot log in.
@@ -545,7 +565,7 @@ Enforcement is also checked at role-assignment time: `PUT /users/{id}/roles` ref
 
 `INGEST_SERVICE` holders are API-key principals and have no interactive login, so the MFA requirement does not apply to them. Their credential is a 256-bit random key, which is a stronger secret than a password plus TOTP.
 
-### 6.6 What MFA does not protect against
+### 6.7 What MFA does not protect against
 
 Stated so that the residual-risk table in §19.2 is honest:
 
@@ -813,15 +833,28 @@ Reasoning for the two non-obvious lines:
 
 ### 9.5 CORS
 
-**There is no CORS configuration in production, and the absence is the control.**
+#### 9.5.1 Default Same-Origin Architecture
+In standard web deployments, the SPA is served from the same origin as the API (`00` §8: the reverse proxy serves `/` as static assets and proxies `/api/v1`). Same-origin requests are not subject to CORS at all.
 
-The SPA is served from the same origin as the API (`00` §8: the proxy serves `/` as static assets and proxies `/api/v1`). Same-origin requests are not subject to CORS at all. Emitting `Access-Control-Allow-Origin` would only ever *add* permission, so no such header is emitted for any origin.
+- Development uses Vite's `server.proxy` to forward `/api` to `http://localhost:3000`, keeping the development origin same-origin.
+- When no cross-origin origins are configured, emitting `Access-Control-Allow-Origin` is disabled entirely.
+- By default, unconfigured preflight `OPTIONS` requests receive `405 METHOD_NOT_ALLOWED`.
 
-- Development uses Vite's `server.proxy` to forward `/api` to `http://localhost:3000`, which makes the dev origin same-origin too. No CORS middleware exists in the codebase.
-- The proxy is configured to strip any client-supplied `Origin`, `Access-Control-Request-Method`, and `Access-Control-Request-Headers` before forwarding, so a request cannot influence a header the API never reads.
-- A preflight `OPTIONS` request reaches `api` only if a client is making a cross-origin request, which no supported client does. It returns `405 METHOD_NOT_ALLOWED` by the normal router. This is intentional: a supported preflight would be an invitation.
+#### 9.5.2 Multi-Origin & Desktop Application Policy
+When deployed with split origins (e.g. `app.tradesoft.internal` and `api.tradesoft.internal`) or packaged as an Electron / Tauri desktop application, CORS is explicitly configured via the `CORS_ALLOWED_ORIGINS` environment variable:
 
-If a mobile or partner client ever needs cross-origin access, that is a new architectural decision, not a configuration change, because it re-opens CSRF and token-exposure questions that the same-origin design closed.
+```
+CORS_ALLOWED_ORIGINS=https://app.tradesoft.internal,tauri://localhost
+```
+
+**Security Rules for Cross-Origin Operation:**
+1. **No Wildcards:** `Access-Control-Allow-Origin: *` is strictly forbidden because credentials (`Cookie: ts_rt`, `Authorization: Bearer ...`) are required for authenticated endpoints.
+2. **Exact Origin Validation:** The server validates the incoming `Origin` header against the parsed whitelist. Only exact matches are reflected in `Access-Control-Allow-Origin`. Unmatched origins receive no CORS response headers.
+3. **Credentials Support:** `Access-Control-Allow-Credentials: true` is emitted only when the request origin matches the whitelist.
+4. **Permitted Headers:** `Access-Control-Allow-Headers: Authorization, Content-Type, X-CSRF-Token, Idempotency-Key, If-None-Match`.
+5. **Permitted Methods:** `Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS`.
+6. **Preflight Cache:** `Access-Control-Max-Age: 86400` (24 hours) to minimize preflight roundtrips.
+7. **CSRF Protection on Cross-Origin Mutating Requests:** Cross-origin sessions must still present the Double Submit Cookie `X-CSRF-Token` header. For non-browser clients (Electron/Tauri), Bearer token authentication in the `Authorization` header is used instead of cookies, eliminating CSRF exposure.
 
 ### 9.6 Clickjacking and embedding
 

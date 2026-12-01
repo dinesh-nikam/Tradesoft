@@ -2,6 +2,9 @@ import { hostname } from 'node:os';
 import pg from 'pg';
 import { exitOnConfigError, loadConfig, type LoadedConfig } from '@tradesoft/config';
 import {
+  analyticsJobs,
+  canonicalJobs,
+  coreJobDefinitions,
   dispatchOutbox,
   ingestionJobs,
   jobRegistry,
@@ -11,6 +14,10 @@ import {
 } from '@tradesoft/db';
 import { createLogger } from '@tradesoft/observability';
 import { consoleTransport, sendEmailJob, smtpTransport } from './mail.ts';
+import { createDeterministicAgentHandlers } from './agents/handlers.ts';
+import { createAgentProviderRegistry } from './agents/providers/bootstrap.ts';
+import { createAgentExecuteJob } from './agents/runtime.ts';
+import { createAgentToolExecutor } from './agents/tools.ts';
 
 let loaded: LoadedConfig;
 try {
@@ -34,8 +41,10 @@ const mail =
     : consoleTransport(log);
 const sendEmail = sendEmailJob(mail, config.PUBLIC_ORIGIN!);
 const ingestion = ingestionJobs({ importRoot: config.IMPORT_ROOT });
-const registry = jobRegistry(sendEmail, ...ingestion.jobs);
-const routes: OutboxRoutes = { ...ingestion.routes };
+const canonical = canonicalJobs();
+const analytics = analyticsJobs();
+// 03 §5.3: the same catalogue the scheduler resolves schedules against (packages/db/src/job-definitions.ts).
+const routes: OutboxRoutes = { ...ingestion.routes, ...canonical.routes, ...analytics.routes };
 
 const pool = new pg.Pool({ connectionString: secrets.DATABASE_URL!.reveal(), max: config.DATABASE_POOL_MAX });
 const stop = new AbortController();
@@ -56,6 +65,15 @@ const withClient = async <T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> =
     c.release();
   }
 };
+
+const agentProviders = await withClient((c) => createAgentProviderRegistry(c, config, secrets));
+const agentJob = createAgentExecuteJob({
+  providers: agentProviders,
+  tools: createAgentToolExecutor(),
+  handlers: createDeterministicAgentHandlers(),
+});
+const registry = jobRegistry(sendEmail, ...coreJobDefinitions({ importRoot: config.IMPORT_ROOT }), agentJob);
+
 const timers = [
   every(10_000, 'outbox dispatch', () => withClient((c) => dispatchOutbox(c, routes))),
   every(60_000, 'reaper', () => withClient((c) => reclaimStale(c))),

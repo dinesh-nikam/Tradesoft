@@ -30,7 +30,20 @@ const ioModules = [
 ].map((name) => ({ name, message: 'domain and engines perform no I/O (00 §7).' }));
 
 export default tseslint.config(
-  { ignores: ['**/node_modules/**', '**/dist/**', '**/coverage/**', 'docs/**'] },
+  {
+    ignores: [
+      '**/node_modules/**',
+      '**/dist/**',
+      '**/coverage/**',
+      'docs/**',
+      'infra/**',
+      'scratch/**',
+      '.claude/**',
+      '.freebuff/**',
+      '.omo/**',
+      '.gitnexus/**',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

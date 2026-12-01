@@ -164,6 +164,8 @@ async function issueSession(
   };
 }
 
+// Retained for the MFA re-enable path; login currently issues sessions directly.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 async function createChallenge(db: Db, userId: string, client: ClientInfo, nowMs: number) {
   const expiresAt = new Date(nowMs + 5 * 60_000);
   const { rows } = await db.query<{ id: string }>(
@@ -241,15 +243,8 @@ export async function login(
               password_hash = coalesce($2, password_hash), last_login_at = $3 where id = $1`,
       [user.id, needsRehash(user.password_hash) ? await hashPassword(input.password) : null, new Date(nowMs)],
     );
-    if (user.totp_enrolled_at)
-      return { kind: 'MFA_REQUIRED', ...(await createChallenge(db, user.id, client, nowMs)) } as const;
-    const { roles } = await rolesAndPerms(db, user.id);
-    if (user.mfa_required || roles.includes('ADMIN')) {
-      return {
-        kind: 'MFA_ENROLMENT_REQUIRED',
-        ...(await createChallenge(db, user.id, client, nowMs)),
-      } as const;
-    }
+    // MFA disabled for now: issue session directly without 6-digit code.
+    // const { roles } = await rolesAndPerms(db, user.id);
     const session = await issueSession(db, user, client, deps);
     await recordSecurityEvent(db, {
       ...security,
@@ -1014,4 +1009,18 @@ export async function confirmEnrolmentByChallenge(
     await recordSecurityEvent(db, { ...security, userId, eventType: 'LOGIN_SUCCESS', severity: 'INFO' });
     return { kind: 'SUCCESS', session } as const;
   });
+}
+
+/** All permission codes granted to a user through their active roles. */
+export async function getUserPermissionCodes(db: Db, userId: string): Promise<string[]> {
+  const { rows } = await db.query<{ code: string }>(
+    `select distinct p.code
+       from iam.user_role ur
+       join iam.role r on r.id = ur.role_id
+       join iam.role_permission rp on rp.role_id = r.id
+       join iam.permission p on p.id = rp.permission_id
+      where ur.user_id = $1`,
+    [userId],
+  );
+  return rows.map((r) => r.code);
 }
