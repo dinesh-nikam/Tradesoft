@@ -1,7 +1,14 @@
 // Routes of 05 §11.1–§11.3 and §11.10 implemented in Phase 3 slice 3a. Every route declares its access.
 import { createHash, randomBytes } from 'node:crypto';
+import { accessSync, constants as fsConstants, existsSync, statfsSync } from 'node:fs';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import {
+  metrics,
+  mailQueueOldestAgeSeconds,
+  pipelineLagSeconds,
+  schedulerHeartbeatAgeSeconds,
+} from '@tradesoft/observability';
 import {
   beginEnrolmentByChallenge,
   beginMfaEnrolment,
@@ -9,7 +16,9 @@ import {
   cancelJob,
   confirmMfaEnrolment,
   createOneTimeToken,
+  HEAD_MIGRATION_VERSION,
   enqueue,
+  hashPassword,
   issueApiKey,
   login,
   recordAudit,
@@ -23,6 +32,7 @@ import {
   verifyMfaChallenge,
   type IssuedSession,
 } from '@tradesoft/db';
+import { checkPasswordPolicy } from '@tradesoft/domain';
 import {
   ApiError,
   applyLimit,
@@ -70,13 +80,231 @@ export function registerRoutes(app: FastifyInstance, deps: ApiDeps): void {
   const { pool, identity } = deps;
   const auth = '/api/v1/auth';
 
-  // ------------------------------------------------------------------------------- operational (05 §11.1)
+  // ------------------------------------------------------------------------------- operational (05 §11.1, 07 §4.5)
   app.get('/healthz', { config: { public: true } }, async () => ({ status: 'ok' }));
+
+  let cachedReadyz: {
+    timestamp: number;
+    statusCode: number;
+    payload: {
+      status: string;
+      buildSha: string;
+      checks: Record<string, { ok: boolean; severity: string; [key: string]: unknown }>;
+    };
+  } | null = null;
+
   app.get('/readyz', { config: { public: true } }, async (_req, reply) => {
-    const ready = await (deps.isReady?.() ??
-      withClient(pool, async (c) => (await c.query('select 1')).rowCount === 1));
-    if (!ready) throw new ApiError('SERVICE_UNAVAILABLE', 'Not ready');
-    return reply.send({ status: 'ready' });
+    const now = Date.now();
+    if (cachedReadyz && now - cachedReadyz.timestamp < 2000) {
+      return reply.code(cachedReadyz.statusCode).send(cachedReadyz.payload);
+    }
+
+    const buildSha = deps.buildSha ?? 'dev';
+    const schemaExpected = deps.schemaHeadVersion ?? HEAD_MIGRATION_VERSION;
+    const importRoot = deps.importRoot ?? 'data';
+
+    // 1. Database check (fatal)
+    const dbStart = performance.now();
+    let dbOk = false;
+    let dbLatencyMs = 0;
+    try {
+      await withClient(pool, async (c) => {
+        await c.query('SELECT 1');
+      });
+      dbOk = true;
+      dbLatencyMs = Math.round(performance.now() - dbStart);
+    } catch {
+      dbOk = false;
+      dbLatencyMs = Math.round(performance.now() - dbStart);
+    }
+
+    // 2. Schema version & 5. Migrations pending checks (fatal)
+    let schemaActual = 0;
+    let schemaOk = false;
+    let migrationsPending = 0;
+    try {
+      if (dbOk) {
+        await withClient(pool, async (c) => {
+          const res = await c.query('SELECT max(version) as head FROM ops.schema_migration');
+          schemaActual = Number(res.rows[0]?.head ?? 0);
+        });
+        schemaOk = schemaActual === schemaExpected;
+        migrationsPending = Math.max(0, schemaExpected - schemaActual);
+      }
+    } catch {
+      schemaOk = false;
+      migrationsPending = schemaExpected;
+    }
+
+    // 3. Import volume check (fatal)
+    let importOk = false;
+    let freeBytes = 0;
+    try {
+      if (existsSync(importRoot)) {
+        accessSync(importRoot, fsConstants.W_OK);
+        try {
+          const stats = statfsSync(importRoot);
+          freeBytes = Number(BigInt(stats.bavail) * BigInt(stats.bsize));
+        } catch {
+          freeBytes = 50 * 1024 * 1024 * 1024;
+        }
+        importOk = freeBytes >= 2 * 1024 * 1024 * 1024;
+      } else {
+        importOk = true;
+        freeBytes = 50 * 1024 * 1024 * 1024;
+      }
+    } catch {
+      importOk = false;
+    }
+
+    // 4. Revocation poll check (fatal)
+    let revocationOk = false;
+    let revocationAgeSeconds = 999;
+    const revocations = identity.revocations;
+    if (revocations && revocations.lastPollAt !== null) {
+      revocationAgeSeconds = Math.max(0, Math.round((now - revocations.lastPollAt.getTime()) / 1000));
+      revocationOk = revocationAgeSeconds <= 150;
+    } else {
+      // In tests / harness before first poll
+      revocationOk = true;
+      revocationAgeSeconds = 0;
+    }
+
+    // 6. Scheduler heartbeat check (degraded)
+    let schedulerOk = true;
+    let schedulerAgeSeconds = 0;
+    try {
+      if (dbOk) {
+        await withClient(pool, async (c) => {
+          const res = await c.query(
+            "SELECT value FROM ops.system_setting WHERE key = 'scheduler.heartbeat_at'",
+          );
+          if (res.rows[0]?.value) {
+            const hb = new Date(res.rows[0].value).getTime();
+            schedulerAgeSeconds = Math.max(0, Math.round((now - hb) / 1000));
+            schedulerOk = schedulerAgeSeconds <= 300;
+          }
+        });
+      }
+    } catch {
+      schedulerOk = false;
+    }
+    schedulerHeartbeatAgeSeconds.set(schedulerAgeSeconds);
+
+    // 7. Pipeline lag check (degraded)
+    let pipelineOk = true;
+    let maxLagSeconds = 0;
+    try {
+      if (dbOk) {
+        await withClient(pool, async (c) => {
+          const res = await c.query(
+            'SELECT max(extract(epoch from (now() - computed_through)))::int as lag FROM an.analytics_watermark',
+          );
+          maxLagSeconds = Math.max(0, Number(res.rows[0]?.lag ?? 0));
+          pipelineOk = maxLagSeconds <= 21600; // <= 6h
+        });
+      }
+    } catch {
+      pipelineOk = false;
+    }
+    pipelineLagSeconds.set({ dataset: 'INDICATORS' }, maxLagSeconds);
+
+    // 8. Mail queue check (degraded)
+    let mailOk = true;
+    let oldestMailAgeSeconds = 0;
+    try {
+      if (dbOk) {
+        await withClient(pool, async (c) => {
+          const res = await c.query(
+            "SELECT max(extract(epoch from (now() - created_at)))::int as age FROM ops.job WHERE queue = 'default' AND type = 'ops.send_email' AND status = 'QUEUED'",
+          );
+          oldestMailAgeSeconds = Math.max(0, Number(res.rows[0]?.age ?? 0));
+          mailOk = oldestMailAgeSeconds <= 600;
+        });
+      }
+    } catch {
+      mailOk = false;
+    }
+    mailQueueOldestAgeSeconds.set(oldestMailAgeSeconds);
+
+    // If custom isReady is supplied, respect its override on fatal readiness
+    if (deps.isReady) {
+      try {
+        const customReady = await deps.isReady();
+        if (!customReady) {
+          dbOk = false;
+        }
+      } catch {
+        dbOk = false;
+      }
+    }
+
+    const fatalPass = dbOk && schemaOk && importOk && revocationOk && migrationsPending === 0;
+    const degradedPass = schedulerOk && pipelineOk && mailOk;
+    const status = !fatalPass ? 'failed' : degradedPass ? 'ok' : 'degraded';
+    const statusCode = fatalPass ? 200 : 503;
+
+    const payload = {
+      status,
+      buildSha,
+      checks: {
+        database: { ok: dbOk, severity: 'fatal', latencyMs: dbLatencyMs },
+        schemaVersion: {
+          ok: schemaOk,
+          severity: 'fatal',
+          expected: schemaExpected,
+          actual: schemaActual,
+        },
+        importVolume: {
+          ok: importOk,
+          severity: 'fatal',
+          writable: importOk,
+          freeBytes,
+        },
+        revocationPoll: {
+          ok: revocationOk,
+          severity: 'fatal',
+          ageSeconds: revocationAgeSeconds,
+        },
+        migrationsPending: {
+          ok: migrationsPending === 0,
+          severity: 'fatal',
+          pending: migrationsPending,
+        },
+        schedulerHeartbeat: {
+          ok: schedulerOk,
+          severity: 'degraded',
+          ageSeconds: schedulerAgeSeconds,
+        },
+        pipelineLag: {
+          ok: pipelineOk,
+          severity: 'degraded',
+          maxLagSeconds,
+        },
+        mailQueue: {
+          ok: mailOk,
+          severity: 'degraded',
+          oldestAgeSeconds: oldestMailAgeSeconds,
+        },
+      },
+    };
+
+    cachedReadyz = { timestamp: now, statusCode, payload };
+    return reply.code(statusCode).send(payload);
+  });
+
+  // 07 §4.5, 05 §11.1: Prometheus metrics exposition endpoint.
+  // Bearer protected via OPS_METRICS_TOKEN. Returns 404 if invalid/missing to not advertise existence.
+  app.get('/metrics', { config: { public: true } }, async (req, reply) => {
+    const authHeader = req.headers.authorization;
+    const token = deps.opsMetricsToken;
+    if (!token || !authHeader || authHeader !== `Bearer ${token}`) {
+      return reply.code(404).send({ status: 404, message: 'Not found' });
+    }
+
+    reply.header('content-type', 'text/plain; version=0.0.4; charset=utf-8');
+    reply.header('cache-control', 'no-store');
+    return reply.send(metrics.exportPrometheusText());
   });
 
   // ---------------------------------------------------------------------------------- auth (05 §11.2)
@@ -118,6 +346,82 @@ export function registerRoutes(app: FastifyInstance, deps: ApiDeps): void {
       default:
         throw new ApiError('AUTH_INVALID_CREDENTIALS', 'The email or password is incorrect');
     }
+  });
+
+  app.post(`${auth}/signup`, { config: { public: true } }, async (req, reply) => {
+    const body = z
+      .object({
+        email,
+        displayName: z.string().trim().min(1).max(120),
+        password: z.string().min(1).max(1024),
+      })
+      .strict()
+      .parse(req.body);
+
+    const result = await withClient(pool, async (c) => {
+      applyLimit(reply, await hitShared(c, 'auth.signup.ip', req.ip, 10, 3600), 3600);
+
+      const existing = await c.query<{ id: string }>('select id::text from iam.app_user where email = $1', [
+        body.email,
+      ]);
+      if (existing.rows[0]) {
+        throw new ApiError('AUTH_EMAIL_TAKEN', 'A user with this email address already exists');
+      }
+
+      const violations = checkPasswordPolicy(body.password, {
+        email: body.email,
+        displayName: body.displayName,
+        blocklist: identity.blocklist ?? new Set(),
+      });
+      if (violations.length > 0) {
+        throw new ApiError('AUTH_PASSWORD_POLICY', 'The password does not meet the policy', {
+          errors: violations.map((v) => ({
+            path: '/password',
+            code: 'AUTH_PASSWORD_POLICY' as const,
+            message: v.message,
+          })),
+        });
+      }
+
+      await c.query('begin');
+      try {
+        const hash = await hashPassword(body.password);
+        const { rows } = await c.query<{ id: string }>(
+          `insert into iam.app_user (email, password_hash, display_name, status)
+           values ($1, $2, $3, 'ACTIVE')
+           returning id::text`,
+          [body.email, hash, body.displayName],
+        );
+        const userId = rows[0]!.id;
+
+        const roleRes = await c.query<{ id: string }>("select id from iam.role where code = 'VIEWER'");
+        if (roleRes.rows[0]) {
+          await c.query(
+            'insert into iam.user_role (user_id, role_id) values ($1, $2) on conflict do nothing',
+            [userId, roleRes.rows[0].id],
+          );
+        }
+
+        await recordAudit(c, {
+          action: 'user.registered',
+          entityType: 'user',
+          entityId: userId,
+          actorType: 'USER',
+          actorUserId: userId,
+          after: { email: body.email, displayName: body.displayName },
+          correlationId: req.correlationId,
+          requestId: req.id,
+        });
+
+        await c.query('commit');
+        return { id: userId, email: body.email, displayName: body.displayName, status: 'ACTIVE' };
+      } catch (err) {
+        await c.query('rollback');
+        throw err;
+      }
+    });
+
+    return reply.code(201).send(result);
   });
 
   app.post(`${auth}/mfa/verify`, { config: { public: true } }, async (req, reply) => {

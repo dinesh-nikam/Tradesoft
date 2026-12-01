@@ -1,0 +1,622 @@
+{
+  "runs": [
+    {
+      "id": "sub_test-author_1795860776893",
+      "role": "test-author",
+      "goal": "Create packages/db/test/brokers.test.ts with comprehensive Vitest unit tests for all five broker adapters in packages/db/src/trades/brokers.ts: detect() header recognition (case-insensitive), parse() valid rows, invalid-row reporting, empty file handling, Zerodha DD-MM-YYYY date normalization, Alpaca/TOS negative-quantity handling, IBKR BUY/SELL side mapping. Do not modify any source file. Run `pnpm exec vitest run packages/db/test/brokers.test.ts` and report real output. Scope: only that new test file.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "packages/db/src/trades/brokers.ts",
+        "packages/db/test/yahoo-feed.test.ts",
+        "vitest.config.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T10:12:56.897Z",
+      "completed_at": "2026-11-28T10:20:07.043Z",
+      "summary": "Created packages/db/test/brokers.test.ts with 30 Vitest tests for all 5 broker adapters; 30/30 passed, prettier passed. Found IBKR source bug: detect/parse expect 'buy/sell' slash while export uses 'Buy-Sell' hyphen; reported, not edited.",
+      "artifacts_created": [
+        "packages/db/test/brokers.test.ts"
+      ]
+    },
+    {
+      "id": "sub_frontend-author_1795860777017",
+      "role": "frontend-author",
+      "goal": "Enhance ONLY apps/web/src/features/trades/Trades.tsx: add broker CSV import via POST /api/v1/trades/import-broker with optional brokerHint, MFE enrichment via POST /api/v1/trades/enrich-mfe, P&L calendar panel via GET /api/v1/trades/pnl-calendar, and completed-trade table via GET /api/v1/trades showing symbol/side/quantity/net P&L/MFE/MAE/exit efficiency. Keep API usage consistent with apps/web/src/lib/api.ts. No other files may be modified. Run web typecheck and report output.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "apps/web/src/features/trades/Trades.tsx",
+        "apps/web/src/lib/api.ts",
+        "apps/api/src/routes-trades.ts",
+        "apps/web/src/styles/theme.css"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T10:12:57.022Z",
+      "completed_at": "2026-11-28T10:20:07.039Z",
+      "summary": "Trades.tsx enhanced with broker CSV import, MFE enrichment, P&L calendar and completed-trades table. Web tsc --noEmit exit 0; prettier --check passed. Only Trades.tsx modified.",
+      "artifacts_created": [
+        "apps/web/src/features/trades/Trades.tsx"
+      ]
+    },
+    {
+      "id": "sub_domain-author_1795860811431",
+      "role": "domain-author",
+      "goal": "Extract MFE/MAE/exit-efficiency math from packages/db/src/trades/mfe.ts into a new pure module packages/domain/src/mfe.ts using decimal.js, export from packages/domain/src/index.ts, add packages/domain/test/mfe.test.ts covering long, short, no-bars, zero-MFE and precision cases, and make packages/db/src/trades/mfe.ts delegate to the pure function while keeping its DB queries intact. No other files may be changed.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "packages/db/src/trades/mfe.ts",
+        "packages/domain/src/trade-audit.ts",
+        "packages/domain/src/index.ts",
+        "packages/domain/package.json",
+        "packages/domain/test/trade-audit.test.ts",
+        "packages/db/migrations/0025_mfe_pnl_calendar.sql"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T10:13:31.434Z",
+      "completed_at": "2026-11-28T10:20:31.796Z",
+      "summary": "Extracted pure computeMfeMetrics into packages/domain/src/mfe.ts, exported from domain index, delegated db enrichment to it, added 7 tests. Vitest 7/7 passed; prettier clean; root tsc exit 0. No dependency changes.",
+      "artifacts_created": [
+        "packages/domain/src/mfe.ts",
+        "packages/domain/src/index.ts",
+        "packages/domain/test/mfe.test.ts",
+        "packages/db/src/trades/mfe.ts"
+      ]
+    },
+    {
+      "id": "sub_test-verifier_1795861416912",
+      "role": "test-verifier",
+      "goal": "Independently verify the TradeSoft continuation shards: run pnpm static, pnpm test:unit and pnpm test:contract from D:/mirai/tradesoft, report exact pass/fail counts. Then READ-ONLY review that decimal.js is used for all financial math in packages/domain/src/trade-audit.ts, portfolio-risk.ts, cohort.ts and packages/db/src/trades/portfolio.ts (no Number() on financial values); packages/domain/src/mfe.ts is pure (no I/O, Date.now, new Date, Math.random) and used by packages/db/src/trades/mfe.ts; IBKR adapter in packages/db/src/trades/brokers.ts accepts both buy/sell and buy-sell headers and packages/db/test/brokers.test.ts asserts real parsing of the hyphen header; apps/web/src/features/trades/Trades.tsx wires broker import, MFE enrichment, P&L calendar and completed-trade table to real API endpoints. Flag any stub, mock, placeholder, or collision. Do NOT modify any file.",
+      "scope": "read_only",
+      "files_included": [
+        "packages/domain/src/trade-audit.ts",
+        "packages/domain/src/portfolio-risk.ts",
+        "packages/domain/src/cohort.ts",
+        "packages/domain/src/mfe.ts",
+        "packages/db/src/trades/mfe.ts",
+        "packages/db/src/trades/portfolio.ts",
+        "packages/db/src/trades/brokers.ts",
+        "packages/db/test/brokers.test.ts",
+        "apps/web/src/features/trades/Trades.tsx",
+        "packages/domain/test/trade-audit.test.ts",
+        "packages/domain/test/portfolio-risk.test.ts",
+        "packages/domain/test/cohort.test.ts",
+        "packages/domain/test/mfe.test.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T10:23:36.916Z",
+      "completed_at": "2026-11-28T10:28:30.231Z",
+      "summary": "Independent gates green: static clean; unit 296 passed/3 skipped (48 files); contract 3 passed. Scoped decimal/purity/IBKR/UI review passed. Findings: GET /trades omits mfe/mae/exit_efficiency columns so UI shows dashes; broker-import.ts uses Number()/float P&L (high); no stubs/collisions. Coordinator also found API schemaHeadVersion 19 vs migration head 25.",
+      "artifacts_created": []
+    },
+    {
+      "id": "sub_decimal-discipline-author_1795861743502",
+      "role": "decimal-discipline-author",
+      "goal": "In D:/mirai/tradesoft, restore decimal discipline across CSV trade import. Own ONLY these paths: packages/db/src/trades/brokers.ts, broker-import.ts, import.ts, a new packages/db/src/trades/fifo.ts if useful, packages/db/test/brokers.test.ts, and a new packages/db/test/trade-import-math.test.ts. Requirements: (1) NormalizedLeg quantity/price/brokerage/taxes become decimal strings validated with Decimal from @tradesoft/engines (no Number() on money/quantity/price); preserve detect(), IBKR buy-sell/buy-slash support, all 5 adapters and per-row error behavior; update brokers.test.ts expectations to strings. (2) Extract pure FIFO matching + P&L math into fifo.ts using Decimal (no new Date()/Date.now/Math.random in the helper; pass timestamps in); return decimal strings for quantity, entry/exit price, grossPnl, charges, netPnl. (3) Rewire both import.ts and broker-import.ts to use it and pass decimal strings to pg numeric columns. (4) Add unit tests covering exact fractions where float math would fail (e.g. 0.1+0.2 style charges, 1/3 price difference) and short vs long FIFO. (5) Run pnpm exec vitest run packages/db/test/brokers.test.ts packages/db/test/trade-import-math.test.ts and pnpm exec prettier --check on touched files; report exact output. Do NOT touch any other file, especially apps/api/src/routes-trades.ts, apps/api/src/main.ts, packages/db/src/migrate.ts, packages/db/src/index.ts.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "packages/db/src/trades/brokers.ts",
+        "packages/db/src/trades/broker-import.ts",
+        "packages/db/src/trades/import.ts",
+        "packages/db/test/brokers.test.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T10:29:03.506Z",
+      "completed_at": "2026-11-28T11:01:27.522Z",
+      "summary": "CSV import decimal discipline restored: NormalizedLeg fields are decimal strings, new pure fifo.ts uses Decimal for matching and P&L, both import paths rewired, brokers tests updated plus 6 new math tests. Vitest 37/37 passed, prettier clean, root tsc exit 0. GitNexus impact LOW; only owned files touched.",
+      "artifacts_created": [
+        "packages/db/src/trades/brokers.ts",
+        "packages/db/src/trades/fifo.ts",
+        "packages/db/src/trades/import.ts",
+        "packages/db/src/trades/broker-import.ts",
+        "packages/db/test/brokers.test.ts",
+        "packages/db/test/trade-import-math.test.ts"
+      ]
+    },
+    {
+      "id": "sub_audit-report-ui-author_1795862558779",
+      "role": "audit-report-ui-author",
+      "goal": "In D:/mirai/tradesoft, render the real Edge Audit report in apps/web/src/features/trades/Trades.tsx. A new GET /api/v1/trades/audit/latest endpoint returns { item: EdgeAuditRow | null } with columns trade_count, win_count, loss_count, win_rate, avg_win, avg_loss, expectancy, profit_factor, payoff_ratio, max_drawdown, avg_r, consecutive_losses, recovery_factor, confidence_level, calculation_version, computed_at, report_json: { flags: BehavioralFlag[], setups: SetupAnalytics[] }. BehavioralFlag = { code,title,evidence,occurrences,confidence }; SetupAnalytics = { setupCode, tradeCount, winRate, expectancy, profitFactor, avgR } (verify exact field names from packages/domain/src/trade-audit.ts before coding). Own ONLY apps/web/src/features/trades/Trades.tsx; do not touch any API, db, domain, or test file. Add state loading GET /trades/audit/latest on mount and after handleAudit; replace the raw JSON dump with metric cards, behavioral flag list, and setup analytics table using theme tokens and accessible markup. Preserve existing CSV import, broker import, MFE enrichment, P&L calendar and completed-trades table. Run pnpm exec tsc -p apps/web/tsconfig.json --noEmit and pnpm exec prettier --check on the file; report exact output.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "apps/web/src/features/trades/Trades.tsx",
+        "packages/domain/src/trade-audit.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T10:42:38.781Z",
+      "completed_at": "2026-11-28T10:51:51.613Z",
+      "summary": "Replaced raw audit JSON in Trades.tsx with typed audit report: 13 metric cards, behavioral flags with confidence badges, setup analytics table, loading/empty/error states, GET /trades/audit/latest on mount and after audit. Web tsc exit 0; prettier clean. GitNexus now indexed: impact on Trades LOW, 1 caller; detect_changes critical only from 48 pre-existing workspace changes. Other features preserved.",
+      "artifacts_created": [
+        "apps/web/src/features/trades/Trades.tsx"
+      ]
+    },
+    {
+      "id": "sub_final-clean-room-verifier_1795863695475",
+      "role": "final-clean-room-verifier",
+      "goal": "Read-only verification of two finished shards in D:/mirai/tradesoft. Scope A: decimal CSV import refactor in packages/db/src/trades/brokers.ts, fifo.ts, import.ts, broker-import.ts and tests packages/db/test/brokers.test.ts, trade-import-math.test.ts. Scope B: audit report UI in apps/web/src/features/trades/Trades.tsx plus coordinator-owned GET /api/v1/trades/audit/latest in apps/api/src/routes-trades.ts and apps/api/test/trades-surface.test.ts. Verify: no Number()/float math on money/quantity/price/P&L in import paths; pure fifo.ts has no I/O/clock/random; all 5 broker adapters still work including IBKR hyphen and slash headers; UI reads GET /trades/audit/latest and renders metrics/flags/setups with no raw JSON dump; no stubs/mocks/TODOs; no overlapping edits. Run pnpm static, pnpm test:unit, pnpm test:contract and report exact summaries. Do not edit any file.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "packages/db/src/trades/brokers.ts",
+        "packages/db/src/trades/fifo.ts",
+        "packages/db/src/trades/import.ts",
+        "packages/db/src/trades/broker-import.ts",
+        "packages/db/test/brokers.test.ts",
+        "packages/db/test/trade-import-math.test.ts",
+        "apps/web/src/features/trades/Trades.tsx",
+        "apps/api/src/routes-trades.ts",
+        "apps/api/test/trades-surface.test.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T11:01:35.481Z",
+      "completed_at": "2026-11-28T11:04:49.227Z",
+      "summary": "Read-only verifier: pnpm static clean; pnpm test:unit 51 files/306 passed/3 skipped; pnpm test:contract 3 passed. Decimal import paths use Decimal end-to-end; fifo.ts pure; all 5 broker adapters including IBKR hyphen/slash verified; audit UI renders metrics/flags/setups with no raw dump; no stubs/mocks/overlap. Non-blocking: adapters use new Date() fallback when row lacks trade date; rs.property p95 bench noise. No files modified.",
+      "artifacts_created": []
+    },
+    {
+      "id": "sub_portfolio-ui-author_1795864249662",
+      "role": "portfolio-ui-author",
+      "goal": "In D:/mirai/tradesoft, add a Portfolio Risk panel to apps/web/src/features/trades/Trades.tsx only. Response shape from GET /api/v1/portfolio/risk: { totalExposure: string; topConcentrationPct: string; maxSinglePositionPct: string; sectorExposure: {sector:string;exposure:string;pct:string}[]; strategyExposure: {strategy:string;exposure:string;pct:string}[]; positionSizeBuckets: {bucket:string;count:number}[]; drawdown: {maxDrawdown:string;maxDrawdownPct:string}; positionCount: number }. Load on mount alongside calendar/trades and refresh after imports/enrichment. Render metric cards + tables using existing theme tokens and accessibility patterns. Display decimal strings verbatim (no Number() formatting). Show loading, empty and error states; use problemMessage for errors. Do not touch any other file.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "apps/web/src/features/trades/Trades.tsx"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T11:10:49.665Z",
+      "completed_at": "2026-11-28T11:13:00.050Z",
+      "summary": "Added Portfolio Risk types, loadRisk() on GET /portfolio/risk, refresh integration, metric cards and sector/strategy/bucket tables with loading/empty/error states to Trades.tsx. Web tsc exit 0; prettier clean; GitNexus impact LOW. Only Trades.tsx modified.",
+      "artifacts_created": [
+        "apps/web/src/features/trades/Trades.tsx"
+      ]
+    },
+    {
+      "id": "sub_codebase-explorer_1795864281247",
+      "role": "codebase-explorer",
+      "goal": "Explore the TradeSoft repository structure. List all apps, packages, and key files. Read package.json and provide an overview.",
+      "scope": "read_only",
+      "files_included": [],
+      "status": "dispatched",
+      "dispatched_at": "2026-11-28T11:11:21.249Z",
+      "completed_at": null,
+      "summary": null
+    },
+    {
+      "id": "sub_portfolio-clean-room-verifier_1795864387545",
+      "role": "portfolio-clean-room-verifier",
+      "goal": "Read-only verification of the portfolio risk work in D:/mirai/tradesoft. Do NOT modify any file. Check: (1) packages/db/src/trades/portfolio.ts aggregates with Decimal and value-weighted entry price, no Number() on money; (2) packages/db/test/portfolio-aggregation.test.ts covers unequal sizes, mixed sides and zero-net; (3) apps/web/src/features/trades/Trades.tsx loads GET /portfolio/risk, refreshes on import/enrichment, renders metric cards/tables with loading/empty/error states, displays decimal strings verbatim, no Number() formatting; (4) no stubs, mocks, placeholders or overlapping edits. Run pnpm static, pnpm test:unit, pnpm test:contract and report exact output. Report findings and verdict.",
+      "scope": "read_only",
+      "files_included": [
+        "packages/db/src/trades/portfolio.ts",
+        "packages/db/test/portfolio-aggregation.test.ts",
+        "apps/web/src/features/trades/Trades.tsx"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T11:13:07.547Z",
+      "completed_at": "2026-11-28T11:18:19.078Z",
+      "summary": "Read-only verification PASS. Decimal portfolio aggregation, tests, UI wiring, no stubs/overlap all pass. pnpm static clean; pnpm test:unit 52 files/310 passed/3 skipped; pnpm test:contract 3 passed. Notes: stale risk retained on failed refresh; drawdown equity ordered by entry_timestamp; currentPrice mirrors entryPrice by design.",
+      "artifacts_created": []
+    },
+    {
+      "id": "sub_alerts-ui-author_1795865023029",
+      "role": "alerts-ui-author",
+      "goal": "In D:/mirai/tradesoft build a real Alerts & Insider feature UI. Own ONLY these paths: a new apps/web/src/features/alerts/Alerts.tsx and apps/web/src/app/App.tsx. Do NOT touch any other file, especially apps/api/test/trades-surface.test.ts or apps/web/src/features/trades/Trades.tsx. Requirements: (1) Alerts component receives `api: Api` from ../../lib/api.ts and uses problemMessage for errors. (2) On mount load GET /api/v1/alerts, GET /api/v1/alerts/events and GET /api/v1/insider (with optional symbol filter). (3) Render alert rules table (symbol, condition, threshold decimal string verbatim, active, createdAt, Delete button calling DELETE /api/v1/alerts/:id), a create-rule form (symbol, condition, threshold strings) calling POST /api/v1/alerts, an events table (symbol, triggeredAt, acknowledged, payload summary) and an insider table (symbol, person, role, transactionType, quantity, price, date, source link). (4) Include loading, empty and error states; accessibility labels and theme tokens; no Number() on money quantities/prices; no stubs/mocks/placeholders. (5) Wire /alerts in App.tsx: import Alerts, add to NAV_GROUPS DATA & OPERATIONS, render it beside /trades. (6) Run web tsc --noEmit, prettier --check on touched files and GitNexus impact on App (already known LOW). Report exact output.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "apps/web/src/app/App.tsx",
+        "apps/web/src/features/trades/Trades.tsx",
+        "apps/api/src/routes-trades.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T11:23:43.031Z",
+      "completed_at": "2026-11-28T11:27:49.367Z",
+      "summary": "Created apps/web/src/features/alerts/Alerts.tsx and wired /alerts into App.tsx nav DATA & OPERATIONS. Loads rules/events/insider with symbol filter, create/delete forms, UTC dates, decimal strings verbatim, accessible loading/empty/error states. Web tsc, eslint, prettier clean; GitNexus impact LOW.",
+      "artifacts_created": [
+        "apps/web/src/features/alerts/Alerts.tsx",
+        "apps/web/src/app/App.tsx"
+      ]
+    },
+    {
+      "id": "sub_alerts-clean-room-verifier_1795865277208",
+      "role": "alerts-clean-room-verifier",
+      "goal": "Read-only verification of alerts/insider work in D:/mirai/tradesoft. Do NOT modify files. Check: (1) apps/api/test/trades-surface.test.ts covers alert create/list/delete SQL, alert events, insider filtering; (2) apps/web/src/features/alerts/Alerts.tsx loads GET /alerts, /alerts/events, /insider, supports symbol filtering, create/delete, loading/empty/error states, theme tokens, no Number() on money and safe links; (3) App.tsx wires /alerts route and nav; (4) no stubs/mocks/placeholders/overlap. Run pnpm static, pnpm test:unit, pnpm test:contract; report exact output and verdict.",
+      "scope": "read_only",
+      "files_included": [
+        "apps/api/test/trades-surface.test.ts",
+        "apps/web/src/features/alerts/Alerts.tsx",
+        "apps/web/src/app/App.tsx"
+      ],
+      "status": "dispatched",
+      "dispatched_at": "2026-11-28T11:27:57.211Z",
+      "completed_at": null,
+      "summary": null
+    },
+    {
+      "id": "sub_mcp-rbac-author_1795866481740",
+      "role": "mcp-rbac-author",
+      "goal": "In D:/mirai/tradesoft, enforce RBAC in the MCP data provider. Own ONLY apps/mcp/src/index.ts, a new apps/mcp/src/permissions.ts and a new apps/mcp/test/permissions.test.ts. Requirements: (1) export TOOL_PERMISSIONS and canUseTool(tool, permissions) from permissions.ts, mapping get_analyst_context and get_data_quality to analyst:read, list_journal to journal:read, list_alerts and list_alert_events to alert:read, list_insider to insider:read. (2) In index.ts import getUserPermissionCodes from @tradesoft/db, load the user's permission codes with the acquired pg client at the start of handleTool, and throw a clear Forbidden error if the tool's required permission is missing. Keep all tool behavior otherwise unchanged. (3) Add unit tests for every mapping and for allow/deny. (4) Run pnpm exec vitest run apps/mcp/test/permissions.test.ts, pnpm exec tsc -p tsconfig.json --noEmit, pnpm exec prettier --check on touched files. Report exact output. Do not touch any other file.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "apps/mcp/src/index.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T11:48:01.742Z",
+      "completed_at": "2026-11-28T11:50:28.527Z",
+      "summary": "MCP RBAC enforced: permissions.ts maps all six tools, index.ts loads getUserPermissionCodes and denies with explicit Forbidden error; 20 permission tests passed, root tsc exit 0, prettier clean. Only three owned files changed.",
+      "artifacts_created": [
+        "apps/mcp/src/permissions.ts",
+        "apps/mcp/src/index.ts",
+        "apps/mcp/test/permissions.test.ts"
+      ]
+    },
+    {
+      "id": "sub_journal-chart-backend-author_1795866982954",
+      "role": "journal-chart-backend-author",
+      "goal": "In D:/mirai/tradesoft, build the journal-to-chart data path. Own ONLY: new packages/db/src/trades/journal-chart.ts, packages/db/src/index.ts, apps/api/src/routes-trades.ts, apps/api/test/trades-surface.test.ts. Requirements: export getJournalChart(client,userId,tradeId): Promise<JournalChart|null>; fetch user-scoped completed trade; resolve instrument_id by symbol if missing; fetch md.market_bar 1D bars from one day before entry to one day after exit as decimal strings; fetch journal entries via listJournalEntries; return trade, bars, markers (ENTRY/EXIT and journal timestamp markers), journalEntries. Add authenticated GET /api/v1/journal/chart/:tradeId with config.permission 'journal:read' and Zod uuid validation. Extend trades-surface.test.ts to assert user-scoped SQL, permission and payload shape. Run focused vitest, tsc, prettier and report exact output. Do not touch apps/web files or any other file.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "packages/db/src/trades/journal.ts",
+        "apps/api/src/routes-trades.ts",
+        "apps/api/test/trades-surface.test.ts",
+        "packages/db/src/index.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T11:56:22.956Z",
+      "completed_at": "2026-11-28T12:05:48.023Z",
+      "summary": "Added getJournalChart DB helper (user-scoped trade, daily bars, ENTRY/EXIT/JOURNAL markers, journal entries), db index re-export, authenticated journal:read route with UUID validation, and 4 new API surface tests. Vitest 10/10 passed; root tsc exit 0; prettier clean.",
+      "artifacts_created": [
+        "packages/db/src/trades/journal-chart.ts",
+        "packages/db/src/index.ts",
+        "apps/api/src/routes-trades.ts",
+        "apps/api/test/trades-surface.test.ts"
+      ]
+    },
+    {
+      "id": "sub_journal-chart-ui-author_1795866982961",
+      "role": "journal-chart-ui-author",
+      "goal": "In D:/mirai/tradesoft, render journal-to-chart. Own ONLY: apps/web/src/features/chart/PriceChart.tsx and apps/web/src/features/trades/Trades.tsx. Requirements: add optional markers prop to PriceChart using lightweight-charts createSeriesMarkers (preserve existing behavior when absent); in Trades.tsx add a Chart button per completed trade, load GET /api/v1/journal/chart/:tradeId, render PriceChart with returned bars and markers plus journal notes/thesis/review, with loading/empty/error states and theme tokens. Decimal strings render verbatim; numeric conversion only at the charting API boundary. Run web tsc, prettier and report exact output. Do not touch API/db files.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "apps/web/src/features/chart/PriceChart.tsx",
+        "apps/web/src/features/trades/Trades.tsx"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T11:56:22.962Z",
+      "completed_at": "2026-11-28T12:14:48.136Z",
+      "summary": "Added optional markers prop to PriceChart via createSeriesMarkers; Trades.tsx Chart button loads GET /journal/chart/:tradeId with stale-request guard, renders bars/markers, trade figures and all journal note sections with loading/empty/error states. Web tsc exit 0, prettier clean, eslint clean, GitNexus impact LOW. Only two owned files modified.",
+      "artifacts_created": [
+        "apps/web/src/features/chart/PriceChart.tsx",
+        "apps/web/src/features/trades/Trades.tsx"
+      ]
+    },
+    {
+      "id": "sub_journal-chart-verifier_1795868110631",
+      "role": "journal-chart-verifier",
+      "goal": "Read-only clean-room verification of journal-to-chart work in D:/mirai/tradesoft. Do NOT modify files. Check: (1) packages/db/src/trades/journal-chart.ts uses user-scoped trade query, decimal strings for all price/P&L fields, deterministic markers, no stubs; (2) apps/api/src/routes-trades.ts GET /api/v1/journal/chart/:tradeId is journal:read, UUID validated, user scoped, and apps/api/test/trades-surface.test.ts covers it; (3) apps/web/src/features/chart/PriceChart.tsx optional markers do not alter behavior when absent; (4) apps/web/src/features/trades/Trades.tsx loads and renders chart payload, notes, loading/empty/error states with decimal strings verbatim. Look for stubs/mocks/overlaps. Run pnpm static, pnpm test:unit, pnpm test:contract and report exact output and verdict.",
+      "scope": "read_only",
+      "files_included": [
+        "packages/db/src/trades/journal-chart.ts",
+        "apps/api/src/routes-trades.ts",
+        "apps/api/test/trades-surface.test.ts",
+        "apps/web/src/features/chart/PriceChart.tsx",
+        "apps/web/src/features/trades/Trades.tsx"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T12:15:10.661Z",
+      "completed_at": "2026-11-28T12:35:53.404Z",
+      "summary": "PASS: user scoping, decimal strings, deterministic markers, journal:read RBAC, UUID validation, optional marker behavior and UI wiring all verified; no stubs/collisions. static clean, contract 3 passed, unit 339 passed/3 skipped with one RS benchmark failure under concurrent load that passes in isolation (p95 87.38ms). Caveats: no web marker tests; marker UTC date may differ from exchange session_date.",
+      "artifacts_created": []
+    },
+    {
+      "id": "sub_marker-normalization-author_1795869427028",
+      "role": "marker-normalization-author",
+      "goal": "In D:/mirai/tradesoft, extract PriceChart marker normalization into a pure testable module and add web unit tests. Own ONLY apps/web/src/features/chart/PriceChart.tsx, a new apps/web/src/features/chart/marker-normalization.ts, and a new apps/web/test/chart-markers.test.ts. Do not touch any other file. Requirements: (1) move markerTime/parseBarTime/normalizeMarkers logic into marker-normalization.ts as pure functions with an injectable color resolver (default empty string) so no DOM is required; export ChartMarkerData-compatible types; (2) rewire PriceChart.tsx to import and use them, preserving stable NO_MARKERS behavior and createSeriesMarkers gating; (3) add Vitest tests for daily date slicing, intraday UTC timestamps, time/ timestamp/ bucketStart aliases, ENTRY/EXIT default shape/position/color fallback, atPrice invalid price rejection, and verbatim decimal-price conversion at the boundary; (4) run pnpm exec vitest run apps/web/test/chart-markers.test.ts, pnpm exec tsc -p apps/web/tsconfig.json --noEmit, pnpm exec prettier --check on touched files; report exact output.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "apps/web/src/features/chart/PriceChart.tsx"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T12:37:07.029Z",
+      "completed_at": "2026-11-28T12:41:07.315Z",
+      "summary": "Extracted DOM-free marker normalization into apps/web/src/features/chart/marker-normalization.ts, rewired PriceChart with injectable color resolver and stable no-marker path, added 10 tests. Vitest 10/10 passed, web tsc exit 0, prettier and eslint clean, full apps/web/test 28 passed.",
+      "artifacts_created": [
+        "apps/web/src/features/chart/marker-normalization.ts",
+        "apps/web/src/features/chart/PriceChart.tsx",
+        "apps/web/test/chart-markers.test.ts"
+      ]
+    },
+    {
+      "id": "sub_marker-hardening-verifier_1795869667340",
+      "role": "marker-hardening-verifier",
+      "goal": "Read-only verification of journal chart hardening in D:/mirai/tradesoft. Do NOT modify any file. Check nearest-session marker alignment and pure builders in packages/db/src/trades/journal-chart.ts plus 3 tests; check DOM-free marker-normalization.ts, PriceChart no-marker gating, injectable colors, decimal conversion only at boundary, and 10 tests; check no stubs/collisions. Run pnpm static, pnpm test:unit, pnpm test:contract and report exact output with verdict.",
+      "scope": "read_only",
+      "files_included": [
+        "packages/db/src/trades/journal-chart.ts",
+        "packages/db/test/journal-chart.test.ts",
+        "apps/web/src/features/chart/marker-normalization.ts",
+        "apps/web/src/features/chart/PriceChart.tsx",
+        "apps/web/test/chart-markers.test.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T12:41:07.342Z",
+      "completed_at": "2026-11-28T12:45:41.158Z",
+      "summary": "PASS on scoped review; gates initially failed on one stale API fixture expecting UTC marker dates with only one mocked bar. Coordinator enriched fixture with four daily sessions; focused 10/10 passed and final gates static clean, unit 56 files/353 passed/3 skipped, contract 3/3.",
+      "artifacts_created": []
+    },
+    {
+      "id": "sub_anomaly-backend-author_1795870003714",
+      "role": "anomaly-backend-author",
+      "goal": "In D:/mirai/tradesoft implement a real Anomaly Surface. Own ONLY: packages/domain/src/anomaly.ts (new), packages/domain/src/index.ts, packages/domain/test/anomaly.test.ts (new), packages/db/src/trades/anomaly.ts (new), packages/db/src/index.ts, apps/api/src/routes-trades.ts, apps/api/test/trades-surface.test.ts. Requirements: pure computeAnomalySurface(days: {date:string; pnl:string; tradeCount:number}[]) using decimal.js Median Absolute Deviation with robust score 0.6745*(pnl-median)/MAD (or fallback standard deviation when MAD=0, score 0 when all equal), threshold 2.0, decimal-string outputs, deterministic sorted by absolute score desc then date. Export types. DB helper getAnomalySurfaceForUser(client,userId) calls getPnlCalendar and the pure engine, returns summary + items. Add GET /api/v1/anomalies with trade:read permission. Add API surface test for route config, SQL path and payload. Run vitest on new tests + trades-surface.test.ts, tsc root, prettier. Report exact output. Do not touch any web file.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "packages/domain/src/index.ts",
+        "packages/db/src/index.ts",
+        "apps/api/src/routes-trades.ts",
+        "apps/api/test/trades-surface.test.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T12:46:43.716Z",
+      "completed_at": "2026-11-28T12:51:26.386Z",
+      "summary": "Added pure MAD-based computeAnomalySurface with decimal strings and 5 tests, DB helper getAnomalySurfaceForUser, GET /api/v1/anomalies with trade:read, and 2 API surface tests. Vitest 17/17 passed, tsc/prettier/eslint clean, GitNexus impact LOW.",
+      "artifacts_created": [
+        "packages/domain/src/anomaly.ts",
+        "packages/domain/test/anomaly.test.ts",
+        "packages/db/src/trades/anomaly.ts",
+        "packages/domain/src/index.ts",
+        "packages/db/src/index.ts",
+        "apps/api/src/routes-trades.ts",
+        "apps/api/test/trades-surface.test.ts"
+      ]
+    },
+    {
+      "id": "sub_anomaly-ui-author_1795870003722",
+      "role": "anomaly-ui-author",
+      "goal": "In D:/mirai/tradesoft add an Anomaly Surface section to apps/web/src/features/trades/Trades.tsx ONLY. Do not touch any other file. Call GET /api/v1/anomalies; render summary metric cards (days analysed, anomaly count, median P&L, MAD), anomaly tiles/table with date, P&L, robust score, direction and reason, plus loading/empty/problemMessage error states. Decimal strings must render verbatim with no Number() on money/scores. Include the section in refreshData() so it reloads after imports/enrichment. Use theme tokens and accessible labels. Run web tsc --noEmit, prettier --check and eslint on Trades.tsx; report exact output.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "apps/web/src/features/trades/Trades.tsx"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T12:46:43.724Z",
+      "completed_at": "2026-11-28T12:50:44.764Z",
+      "summary": "Trades.tsx loads GET /anomalies, renders summary cards (dayCount, anomalyCount, median P&L, MAD scale) and anomaly table with SPIKE/DROP badges and verbatim decimal deviations; included in refreshData; loading/empty/error states, theme tokens, ARIA. No Number() on money/scores. Web tsc, prettier, eslint clean; GitNexus impact LOW.",
+      "artifacts_created": [
+        "apps/web/src/features/trades/Trades.tsx"
+      ]
+    },
+    {
+      "id": "sub_anomaly-clean-room-verifier_1795870304610",
+      "role": "anomaly-clean-room-verifier",
+      "goal": "Read-only verification of Anomaly Surface work in D:/mirai/tradesoft. Do NOT modify files. Check: pure MAD engine uses decimal.js throughout, no Number on money/scores, robust handling of sparse/zero-MAD data; DB helper user scoping; GET /api/v1/anomalies has trade:read permission; API tests assert SQL and payload; Trades.tsx loads GET /anomalies, refreshes on imports/enrichment, renders summary cards and anomaly table with verbatim decimal strings and loading/empty/error states; no Number()/parseFloat on money or scores; no stubs/mocks/placeholders/overlap. Run pnpm static, pnpm test:unit, pnpm test:contract and report exact output plus verdict.",
+      "scope": "read_only",
+      "files_included": [
+        "packages/domain/src/anomaly.ts",
+        "packages/domain/test/anomaly.test.ts",
+        "packages/db/src/trades/anomaly.ts",
+        "apps/api/src/routes-trades.ts",
+        "apps/api/test/trades-surface.test.ts",
+        "apps/web/src/features/trades/Trades.tsx"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T12:51:44.614Z",
+      "completed_at": "2026-11-28T12:55:51.436Z",
+      "summary": "PASS. Domain purity/decimal/MAD fallbacks, DB user scoping, trade:read RBAC, UI wiring and hygiene all verified. Static clean; unit 57 files/360 passed/3 skipped; contract 3 passed. UUID validation not applicable: endpoint has no client-supplied id and derives user from principal.",
+      "artifacts_created": []
+    },
+    {
+      "id": "sub_cohort-backend-author_1795870634580",
+      "role": "cohort-backend-author",
+      "goal": "In D:/mirai/tradesoft implement cohort persistence and reporting. Own ONLY: new packages/db/migrations/0027_coach_permissions.sql, new packages/db/src/trades/cohorts.ts, packages/db/src/index.ts, packages/db/test/schema-head.test.ts, new packages/db/test/cohorts.test.ts, apps/api/src/routes-trades.ts, apps/api/test/trades-surface.test.ts. Requirements: migration adds coach:read and coach:write permissions with ANALYST/ADMIN grants and VIEWER coach:read; schema head test expects 27. DB helpers: createCohort, listCohortsForCoach, addCohortMember, getCohortReportForCoach - all scoped to coach_user_id; report computes per-member trade stats from completed_trade using Decimal (tradeCount, winRate, expectancy, avgR from abs(mae) when present, maxDrawdown from cumulative net_pnl by exit_timestamp, profit factor) then calls computeCohortReport from @tradesoft/domain. API: GET /api/v1/cohorts, POST /api/v1/cohorts, POST /api/v1/cohorts/:id/members, GET /api/v1/cohorts/:id/report with coach:read for reads and coach:write for writes, UUID validation where ids are supplied. Add unit/API tests for SQL scoping, permissions and decimal payloads. Run vitest, tsc, prettier, eslint and report exact output. Do not touch any other files.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "apps/api/src/routes-trades.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T12:57:14.581Z",
+      "completed_at": "2026-11-28T13:10:36.105Z",
+      "summary": "Added migration 0027 coach permissions, scoped cohort DB helpers with Decimal report stats, four RBAC REST routes, and tests. pnpm test:unit 58 files/372 passed/3 skipped; contract 3/3; typecheck/lint/format clean. Graph impact LOW; repo-wide CRITICAL from pre-existing dirty tree.",
+      "artifacts_created": [
+        "packages/db/migrations/0027_coach_permissions.sql",
+        "packages/db/src/trades/cohorts.ts",
+        "packages/db/test/cohorts.test.ts",
+        "packages/db/src/index.ts",
+        "packages/db/test/schema-head.test.ts",
+        "apps/api/src/routes-trades.ts",
+        "apps/api/test/trades-surface.test.ts"
+      ]
+    },
+    {
+      "id": "sub_cohort-ui-author_1795870634602",
+      "role": "cohort-ui-author",
+      "goal": "In D:/mirai/tradesoft build the Cohorts UI. Own ONLY: new apps/web/src/features/cohorts/Cohorts.tsx, apps/web/src/app/App.tsx, apps/web/src/lib/nav.ts. Add a /cohorts page listing cohorts, creating a cohort, adding a member by user id, and displaying a selected cohort report (member table with decimal strings verbatim, aggregate cards, top/bottom performer, expectancy spread) with loading/empty/problemMessage states and theme tokens. Wire /cohorts into NAV_GROUPS DATA & OPERATIONS. No Number() on money/scores. Run web tsc, prettier, eslint and GitNexus impact; report exact output. Do not touch any other files.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "apps/web/src/features/alerts/Alerts.tsx",
+        "apps/web/src/app/App.tsx",
+        "apps/web/src/lib/nav.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T12:57:14.627Z",
+      "completed_at": "2026-11-28T13:04:26.238Z",
+      "summary": "Created Cohorts.tsx and wired /cohorts into App.tsx and nav.ts behind coach:read; list/create/add-member/report UI with verbatim decimal strings. Web tsc/prettier/eslint clean; symbol impacts LOW or UNKNOWN-with-text-search-confirmation.",
+      "artifacts_created": [
+        "apps/web/src/features/cohorts/Cohorts.tsx",
+        "apps/web/src/app/App.tsx",
+        "apps/web/src/lib/nav.ts"
+      ]
+    },
+    {
+      "id": "sub_cohort-clean-room-verifier_1795871454129",
+      "role": "cohort-clean-room-verifier",
+      "goal": "Read-only verification of Coach cohort reporting in D:/mirai/tradesoft. Do NOT modify files. Check migration 0027 permissions and schema head 27; cohort helpers are coach_user_id scoped, use Decimal for money, compute drawdown by exit_timestamp and avgR from abs(mae); API routes have coach:read/write RBAC and UUID validation; UI wired into /cohorts nav with coach:read, verbatim decimal strings and loading/empty/error states; no stubs/mocks/placeholders/overlap. Run pnpm static, pnpm test:unit, pnpm test:contract; report exact output and verdict.",
+      "scope": "read_only",
+      "files_included": [
+        "packages/db/migrations/0027_coach_permissions.sql",
+        "packages/db/src/trades/cohorts.ts",
+        "packages/db/test/cohorts.test.ts",
+        "apps/api/src/routes-trades.ts",
+        "apps/web/src/features/cohorts/Cohorts.tsx",
+        "apps/web/src/lib/nav.ts",
+        "apps/web/src/app/App.tsx"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-28T13:10:54.133Z",
+      "completed_at": "2026-11-29T14:23:01.976Z",
+      "summary": "Conditional pass on cohort scope: migration 0027, coach-scoped Decimal DB helpers, RBAC/UUID API, and UI all verified; no stubs/collisions. Gates red from unrelated edits: contracts index exports missing ./research.ts; engines backtest costs.ts compares Side against SELL/BUY and 4 other backtest failures. No files modified.",
+      "artifacts_created": []
+    },
+    {
+      "id": "sub_test-verifier_1795969120636",
+      "role": "test-verifier",
+      "goal": "Read-only verification of RS benchmark resilience: confirm packages/engines/test/rs.property.test.ts uses Decimal inputs for the E11.4 benchmark, string-vs-Decimal parity test exists, no production code was changed, pure engine untouched, no stubs. Run pnpm static, pnpm test:contract, and pnpm test:unit; report exact outputs.",
+      "scope": "read_only",
+      "files_included": [
+        "packages/engines/test/rs.property.test.ts",
+        "packages/engines/src/rs/calculator.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-29T16:18:40.654Z",
+      "completed_at": "2026-11-29T16:25:39.407Z",
+      "summary": "Read-only RS benchmark verification PASS on scope; static initially failed only on concurrent formatting drift in apps/api/test/route-registration.test.ts, rechecked clean and full pnpm static now passes. Contract 3/3 passed. Unit 61 files, 395 passed/3 skipped (398 total); E11.4 p50 79.44 ms, p95 95.51 ms. Confirmed Decimal benchmark inputs, string-vs-Decimal parity test, no mocks/stubs/collisions; calculator.ts still supports Decimal and string inputs with no test-only branching. Caveat: E11.4 asserts p50 only, remains load-sensitive; engine files untracked so git diff cannot prove baseline. No verifier edits.",
+      "artifacts_created": []
+    },
+    {
+      "id": "sub_backend-author_1795969590115",
+      "role": "backend-author",
+      "goal": "Implement TradeSoft data quality backend and API in D:/mirai/tradesoft. Own ONLY these files: packages/db/src/trades/data-quality.ts (new), packages/db/src/index.ts, apps/api/src/routes-trades.ts, apps/api/test/trades-surface.test.ts, apps/api/test/route-registration.test.ts, apps/mcp/src/index.ts. Create getDataQualityForUser(client,userId) returning user-scoped counts from trd.completed_trade: totalTrades, firstTrade, lastTrade, distinctTradingDays, classifiedTrades, unclassifiedTrades, tradesWithRMultiple, tradesWithMFE, tradesWithMAE, dataQualityNotes with the same warning thresholds as the MCP tool. Export it from db index. Add GET /api/v1/data-quality with config.permission trade:read using principalUserId. Refactor apps/mcp/src/index.ts get_data_quality to call the shared helper. Add API surface tests asserting user scoping and RBAC config, and update route-registration expected count to the new total. Verify with focused vitest, root tsc, prettier, eslint. Do not touch any web files.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "packages/db/src/index.ts",
+        "apps/api/src/routes-trades.ts",
+        "apps/api/test/trades-surface.test.ts",
+        "apps/api/test/route-registration.test.ts",
+        "apps/mcp/src/index.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-29T16:26:30.120Z",
+      "completed_at": "2026-11-29T16:30:22.730Z",
+      "summary": "Wired shared data-quality helper through DB, HTTP and MCP. Files: packages/db/src/trades/data-quality.ts (new), packages/db/src/index.ts, apps/api/src/routes-trades.ts, apps/api/test/trades-surface.test.ts, apps/api/test/route-registration.test.ts, apps/mcp/src/index.ts. Verification: prettier --write/check clean; vitest trades-surface + route-registration 24/24; MCP permissions 20/20; root tsc exit 0; eslint clean. GitNexus impact registerTradeRoutes and handleTool LOW. No web files touched.",
+      "artifacts_created": [
+        "packages/db/src/trades/data-quality.ts",
+        "packages/db/src/index.ts",
+        "apps/api/src/routes-trades.ts",
+        "apps/api/test/trades-surface.test.ts",
+        "apps/api/test/route-registration.test.ts",
+        "apps/mcp/src/index.ts"
+      ]
+    },
+    {
+      "id": "sub_frontend-author_1795969590153",
+      "role": "frontend-author",
+      "goal": "Implement TradeSoft data quality UI in D:/mirai/tradesoft. Own ONLY these files: apps/web/src/features/data-quality/DataQuality.tsx (new), apps/web/src/app/App.tsx, apps/web/src/lib/nav.ts. Build a React feature that loads GET /api/v1/data-quality, shows metric cards and warning notes, loading/empty/error states with problemMessage, theme tokens, accessibility, and verbatim values (no Number() on money/scores). Wire /data-quality into App routes and DATA & OPERATIONS nav behind trade:read. Verify with web tsc, prettier and eslint. Do not touch backend files.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "apps/web/src/app/App.tsx",
+        "apps/web/src/lib/nav.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-29T16:26:30.158Z",
+      "completed_at": "2026-11-29T16:34:43.268Z",
+      "summary": "Created apps/web/src/features/data-quality/DataQuality.tsx; wired /data-quality into App.tsx and nav.ts behind trade:read. Verification: web tsc exit 0; prettier write/check clean; eslint clean. No backend files touched.",
+      "artifacts_created": [
+        "apps/web/src/features/data-quality/DataQuality.tsx",
+        "apps/web/src/app/App.tsx",
+        "apps/web/src/lib/nav.ts"
+      ]
+    },
+    {
+      "id": "sub_clean-room-verifier_1795970102563",
+      "role": "clean-room-verifier",
+      "goal": "Read-only verification of TradeSoft data quality visibility in D:/mirai/tradesoft. Scope: packages/db/src/trades/data-quality.ts, packages/db/src/index.ts, apps/api/src/routes-trades.ts, apps/api/test/trades-surface.test.ts, apps/api/test/route-registration.test.ts, apps/mcp/src/index.ts, apps/web/src/features/data-quality/DataQuality.tsx, apps/web/src/app/App.tsx, apps/web/src/lib/nav.ts. Confirm user scoping, trade:read RBAC, shared helper reuse by MCP, verbatim UI values, no Number() on money/scores, no stubs/mocks/collisions. Run pnpm static, pnpm test:unit and pnpm test:contract. Do not modify files.",
+      "scope": "read_only",
+      "files_included": [
+        "packages/db/src/trades/data-quality.ts",
+        "packages/db/src/index.ts",
+        "apps/api/src/routes-trades.ts",
+        "apps/api/test/trades-surface.test.ts",
+        "apps/api/test/route-registration.test.ts",
+        "apps/mcp/src/index.ts",
+        "apps/web/src/features/data-quality/DataQuality.tsx",
+        "apps/web/src/app/App.tsx",
+        "apps/web/src/lib/nav.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-29T16:35:02.573Z",
+      "completed_at": "2026-11-29T16:39:01.685Z",
+      "summary": "PASS. Read-only review confirmed user scoping, trade:read HTTP/nav RBAC, MCP helper reuse, verbatim UI values, no Number() on money/scores, and no stubs/mocks/collisions. Gates: pnpm static exit 0; pnpm test:unit 61 files, 399 passed / 3 skipped (402), trades-surface 21 tests and route-registration 3 tests pass; pnpm test:contract 3 passed. Non-blocking: MCP tool uses analyst:read while HTTP uses trade:read.",
+      "artifacts_created": []
+    },
+    {
+      "id": "sub_alert-signal-backend-author_1795970532225",
+      "role": "alert-signal-backend-author",
+      "goal": "Implement TradeSoft alert-only signal evaluation in D:/mirai/tradesoft. Own ONLY: packages/domain/src/alerts.ts (new), packages/domain/src/index.ts, packages/domain/test/alerts.test.ts (new), packages/db/src/trades/alert-signals.ts (new), packages/db/src/index.ts, packages/db/migrations/0028_alert_signal_schedule.sql (new), packages/db/test/schema-head.test.ts, packages/db/test/alert-signals.test.ts (new), apps/api/src/routes-trades.ts, apps/api/test/trades-surface.test.ts, apps/api/test/route-registration.test.ts, apps/worker/src/main.ts, apps/scheduler/src/main.ts. Implement pure evaluateAlertCondition for all 7 codes using Decimal strings; DB helper evaluateAlertSignals(client,{asOfDate?,userId?}) over latest md.instrument_daily_snapshot/an.indicator_snapshot, dedupe per rule+session via existing trd.alert_event payload, record events; job def with schedule migration; worker+scheduler registration; POST /api/v1/alerts/evaluate with alert:write, user-scoped when called via API; API/DB tests; head 28; route count update. Verify focused vitest, root tsc, prettier, eslint. Do not touch web files.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "packages/domain/src/index.ts",
+        "packages/db/src/index.ts",
+        "packages/db/test/schema-head.test.ts",
+        "apps/api/src/routes-trades.ts",
+        "apps/api/test/trades-surface.test.ts",
+        "apps/api/test/route-registration.test.ts",
+        "apps/worker/src/main.ts",
+        "apps/scheduler/src/main.ts"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-29T16:42:12.229Z",
+      "completed_at": "2026-11-29T16:58:05.797Z",
+      "summary": "Implemented pure alert condition evaluator (7 codes, 7 tests), DB evaluation helper with user scoping and per-session payload dedupe, alert signal job registered in worker and scheduler, migration 0029 (0028 already owned by backtest research), schema head 29, POST /api/v1/alerts/evaluate with alert:write and principal scoping, API tests, route count 168. Verification: typecheck exit 0; focused vitest 5 files/39 tests; unit 63 files/413 passed/3 skipped; contract 3 passed; prettier/eslint clean; GitNexus LOW, UNKNOWN resolved by text search; detect_changes CRITICAL only from pre-existing dirty tree.",
+      "artifacts_created": [
+        "packages/domain/src/alerts.ts",
+        "packages/domain/src/index.ts",
+        "packages/domain/test/alerts.test.ts",
+        "packages/db/src/trades/alert-signals.ts",
+        "packages/db/src/index.ts",
+        "packages/db/migrations/0029_alert_signal_schedule.sql",
+        "packages/db/test/schema-head.test.ts",
+        "packages/db/test/alert-signals.test.ts",
+        "apps/api/src/routes-trades.ts",
+        "apps/api/test/trades-surface.test.ts",
+        "apps/api/test/route-registration.test.ts",
+        "apps/worker/src/main.ts",
+        "apps/scheduler/src/main.ts"
+      ]
+    },
+    {
+      "id": "sub_alert-signal-ui-author_1795970532239",
+      "role": "alert-signal-ui-author",
+      "goal": "Enhance TradeSoft Alerts UI in D:/mirai/tradesoft. Own ONLY apps/web/src/features/alerts/Alerts.tsx. Show alert event payload values (condition, value, threshold, sessionDate) in the events table and add a controlled 'Evaluate now' action that POSTs /api/v1/alerts/evaluate and refreshes events, with loading/error states. Preserve existing create/delete/filter behavior, theme tokens, accessibility, verbatim decimal strings; no Number() on money/scores. Verify web tsc, prettier, eslint. Do not touch backend files.",
+      "scope": "isolated_workspace",
+      "files_included": [
+        "apps/web/src/features/alerts/Alerts.tsx"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-29T16:42:12.243Z",
+      "completed_at": "2026-11-29T16:47:34.870Z",
+      "summary": "Added alert event payload detail rendering (condition, value, threshold, sessionDate) and Evaluate now action in Alerts.tsx, preserving decimal strings and existing behavior. Verification: web tsc pass; prettier --check pass; eslint pass; GitNexus impact on Alerts and payloadSummary LOW.",
+      "artifacts_created": [
+        "apps/web/src/features/alerts/Alerts.tsx"
+      ]
+    },
+    {
+      "id": "sub_clean-room-verifier_1795971506772",
+      "role": "clean-room-verifier",
+      "goal": "Read-only verification of TradeSoft alert signal evaluation. Do NOT modify files. Inspect packages/domain/src/alerts.ts, packages/domain/test/alerts.test.ts, packages/db/src/trades/alert-signals.ts, packages/db/migrations/0029_alert_signal_schedule.sql, schema-head test, API route/test changes, worker and scheduler registration, and apps/web/src/features/alerts/Alerts.tsx. Confirm: all seven condition codes evaluated with Decimal strings and null exclusion; pure domain code has no I/O or clock; DB helper scopes by user and dedupes per rule/session; job registered in both worker and scheduler; POST /api/v1/alerts/evaluate uses alert:write and principal scoping; UI renders payload details and calls the API with verbatim values; no stubs/mocks/collisions. Run pnpm static, pnpm test:unit and pnpm test:contract. Return exact gate output and any findings.",
+      "scope": "read_only",
+      "files_included": [
+        "packages/domain/src/alerts.ts",
+        "packages/domain/test/alerts.test.ts",
+        "packages/db/src/trades/alert-signals.ts",
+        "packages/db/migrations/0029_alert_signal_schedule.sql",
+        "packages/db/test/schema-head.test.ts",
+        "packages/db/test/alert-signals.test.ts",
+        "apps/api/src/routes-trades.ts",
+        "apps/api/test/trades-surface.test.ts",
+        "apps/api/test/route-registration.test.ts",
+        "apps/worker/src/main.ts",
+        "apps/scheduler/src/main.ts",
+        "apps/web/src/features/alerts/Alerts.tsx"
+      ],
+      "status": "completed",
+      "dispatched_at": "2026-11-29T16:58:26.777Z",
+      "completed_at": "2026-11-29T17:04:34.872Z",
+      "summary": "PASS: static, unit (63 files/413 passed/3 skipped), contract (3 passed). Verified Decimal purity for 7 alert codes, user scoping/dedupe, job registration in worker/scheduler, migration head 29, API alert:write/principal scoping, UI payload details. Caveats: read-then-insert dedupe race without unique constraint; alert event sessionDate not in dedicated bar-time column; files uncommitted.",
+      "artifacts_created": []
+    }
+  ]
+}

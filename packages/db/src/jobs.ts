@@ -32,13 +32,24 @@ export interface JobLogger {
 }
 
 export interface JobContext {
-  /** The job's own transaction: the handler's writes commit together with the job's completion. */
+  /** The job's own transaction in transactional mode; a normal autocommit client otherwise. */
   client: ClientBase;
   jobId: string;
   attempt: number;
   correlationId: string;
+  /** Absolute handler deadline, when the definition supplies one. */
+  deadline?: Date;
+  /** Aborts on worker shutdown, job cancellation, or the handler deadline. */
   signal: AbortSignal;
   log: JobLogger;
+}
+
+export type JobExecutionMode = 'transactional' | 'nontransactional';
+
+/** Optional per-attempt controls derived from the validated payload. */
+export interface JobRuntimeContext {
+  deadline?: Date;
+  signal?: AbortSignal;
 }
 
 /** 03 §5.1 */
@@ -50,10 +61,14 @@ export interface JobDefinition<P> {
   maxAttempts: number;
   baseDelayMs: number;
   maxDelayMs: number;
+  /** Defaults to transactional, which commits handler writes with job completion. */
+  executionMode?: JobExecutionMode;
   /** Stable key; a second enqueue with the same key is a no-op. Null for naturally idempotent jobs. */
   idempotencyKey(payload: P): string | null;
   /** Advisory lock scope, when the job mutates a shared aggregate (03 §7.2). */
   lockScope?(payload: P): string | null;
+  /** Optional deadline and/or cancellation signal for this attempt. */
+  runtimeContext?(payload: P): JobRuntimeContext;
   handle(payload: P, ctx: JobContext): Promise<void>;
 }
 
@@ -503,6 +518,39 @@ export async function runWorker(o: WorkerOptions): Promise<void> {
   await Promise.allSettled(running);
 }
 
+function composeJobSignal(
+  workerSignal: AbortSignal,
+  runtime: JobRuntimeContext,
+): { signal: AbortSignal; dispose(): void } {
+  const signals = [workerSignal];
+  let timer: NodeJS.Timeout | undefined;
+  if (runtime.signal) signals.push(runtime.signal);
+  if (runtime.deadline) {
+    if (!(runtime.deadline instanceof Date) || !Number.isFinite(runtime.deadline.getTime())) {
+      throw new PermanentError('Job runtime deadline must be a valid Date');
+    }
+    const controller = new AbortController();
+    const expire = () => {
+      const error = new Error('job deadline exceeded');
+      error.name = 'TimeoutError';
+      controller.abort(error);
+    };
+    const remainingMs = runtime.deadline.getTime() - Date.now();
+    if (remainingMs <= 0) expire();
+    else {
+      timer = setTimeout(expire, remainingMs);
+      timer.unref();
+    }
+    signals.push(controller.signal);
+  }
+  return {
+    signal: signals.length === 1 ? workerSignal : AbortSignal.any(signals),
+    dispose() {
+      if (timer) clearTimeout(timer);
+    },
+  };
+}
+
 async function execute(o: WorkerOptions, job: ClaimedJob, lockMs: number): Promise<void> {
   const def = o.registry.get(job.jobType);
   const meta = {
@@ -524,9 +572,16 @@ async function execute(o: WorkerOptions, job: ClaimedJob, lockMs: number): Promi
   };
 
   let payload: unknown;
+  let runtime: JobRuntimeContext = {};
+  let signal = o.signal;
+  let disposeSignal = () => {};
   try {
     if (!def) throw new PermanentError(`No handler is registered for ${job.jobType}`);
     payload = def.payloadSchema.parse(job.payload);
+    runtime = def.runtimeContext?.(payload) ?? {};
+    const composed = composeJobSignal(o.signal, runtime);
+    signal = composed.signal;
+    disposeSignal = composed.dispose;
   } catch (error) {
     await failWith(error);
     return;
@@ -545,30 +600,57 @@ async function execute(o: WorkerOptions, job: ClaimedJob, lockMs: number): Promi
   }, o.heartbeatMs ?? 60_000);
   const client = await o.pool.connect();
   try {
-    await client.query('begin');
+    const executionMode = def.executionMode ?? 'transactional';
     const scope = def.lockScope?.(payload);
-    if (scope) await client.query('select pg_advisory_xact_lock(hashtext($1))', [scope]);
-    await def.handle(payload, {
-      client,
-      jobId: job.id,
-      attempt: job.attempts,
-      correlationId: job.correlationId,
-      signal: o.signal,
-      log: o.log,
-    });
-    if (await complete(client, job.id, o.workerId)) {
-      await client.query('commit');
-      o.log.info(meta, 'job completed');
+    if (executionMode === 'transactional') {
+      await client.query('begin');
+      if (scope) await client.query('select pg_advisory_xact_lock(hashtext($1))', [scope]);
+    } else if (scope) {
+      await client.query('select pg_advisory_lock(hashtext($1))', [scope]);
+    }
+
+    try {
+      await def.handle(payload, {
+        client,
+        jobId: job.id,
+        attempt: job.attempts,
+        correlationId: job.correlationId,
+        ...(runtime.deadline ? { deadline: runtime.deadline } : {}),
+        signal,
+        log: o.log,
+      });
+    } finally {
+      if (executionMode === 'nontransactional' && scope) {
+        await client
+          .query('select pg_advisory_unlock(hashtext($1))', [scope])
+          .catch((err: unknown) => o.log.warn({ ...meta, err }, 'job advisory lock release failed'));
+      }
+    }
+
+    if (executionMode === 'transactional') {
+      if (await complete(client, job.id, o.workerId)) {
+        await client.query('commit');
+        o.log.info(meta, 'job completed');
+      } else {
+        // Another worker owns the job now; discarding keeps its effects from being applied twice.
+        await client.query('rollback');
+        o.log.warn(meta, 'job lock lost; result discarded');
+      }
     } else {
-      // Another worker owns the job now; discarding keeps its effects from being applied twice.
-      await client.query('rollback');
-      o.log.warn(meta, 'job lock lost; result discarded');
+      // Handlers own any short transactions. Roll back an unfinished one before the separate completion write.
+      await client.query('rollback').catch(() => undefined);
+      if (await complete(client, job.id, o.workerId)) {
+        o.log.info(meta, 'job completed');
+      } else {
+        o.log.warn(meta, 'job lock lost; nontransactional handler effects retained');
+      }
     }
   } catch (error) {
     await client.query('rollback').catch(() => undefined);
     await failWith(error);
   } finally {
     clearInterval(heartbeatTimer);
+    disposeSignal();
     client.release();
   }
 }

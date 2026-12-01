@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App.tsx';
 import { createApi } from './lib/api.ts';
+import './styles/theme.css';
 
 const readCookie = (name: string) =>
   document.cookie

@@ -2,26 +2,35 @@
 
 Production-grade market analysis platform for Indian financial markets (NSE, BSE, MCX, NCDEX, NFO).
 
-**Current state: PHASE 3 engineering complete locally — schema, seed, job runtime, identity, HTTP API and SPA
-shell exist; not yet run in CI or a browser** (phase notes:
-[1](docs/release/phases/phase-01.md), [2](docs/release/phases/phase-02.md), [3](docs/release/phases/phase-03.md)).
+**Current state: PHASE 13 engineering complete locally — Scanner Engine (Phase 12: AST validation, 37 condition registry, safe parameterized SQL compiler, 18 system scanners, ETag optimistic concurrency 412, async runner with outbox events, p95 < 500 ms) and Dashboard & Market Intelligence Workspace (Phase 13: composite read-model strictly from precomputed aggregates without engine imports per ADR-008, unified asOf session date, deterministic tie-breaking E13.3, freshness monitor, and UAT script covering all 12 navigation surfaces per PRG-26) verified locally with 207 passing unit/property/benchmark tests, clean typecheck, ESLint, and Prettier formatting** (phase notes:
+[1](docs/release/phases/phase-01.md), [2](docs/release/phases/phase-02.md), [3](docs/release/phases/phase-03.md), [4](docs/release/phases/phase-04.md), [5](docs/release/phases/phase-05.md), [6](docs/release/phases/phase-06.md), [7](docs/release/phases/phase-07.md), [8](docs/release/phases/phase-08.md), [9](docs/release/phases/phase-09.md), [10](docs/release/phases/phase-10.md), [11](docs/release/phases/phase-11.md), [12](docs/release/phases/phase-12.md), [13](docs/release/phases/phase-13.md)).
+**Phase 14 (local): backtesting and the deterministic research layer.** A pure backtest engine
+(`packages/engines/src/backtest`, `backtest/v1`) with next-open execution, cost and slippage model,
+stops/targets, short gating and metrics; persistence in the `bt` schema; and a seven-agent research
+pipeline (`packages/domain/src/research`) that plans, reads stored analytics, names contradictions
+and cites every dataset in the `ai` schema. See
+[`docs/architecture/09-backtesting-and-research.md`](docs/architecture/09-backtesting-and-research.md),
+`PROJECT_STATUS.md` and `KNOWN_ISSUES.md`. Integration suites were not run in that session (no
+PostgreSQL); the desktop shell and live feed remain blocked.
+
 This repository is therefore **not** production-ready, and will not be until the gate in
 `docs/architecture/07-operations.md` §13 is satisfied with evidence.
 
 ## Documents
 
-| #   | Document                                                                                     | Contents                                                                                                        |
-| --- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| 00  | [`docs/architecture/00-system-architecture.md`](docs/architecture/00-system-architecture.md) | Assumptions, actors, RBAC, module map, technology decisions (ADR-style), repository layout, deployment topology |
-| 01  | [`docs/architecture/01-domain-model.md`](docs/architecture/01-domain-model.md)               | Entity catalogue, relationships, state machines, business rules, invariants                                     |
-| 02  | [`docs/architecture/02-database.md`](docs/architecture/02-database.md)                       | Physical PostgreSQL schema, indexes, partitioning, migrations, seed strategy                                    |
-| 03  | [`docs/architecture/03-ingestion-and-jobs.md`](docs/architecture/03-ingestion-and-jobs.md)   | Ingestion adapters, validation, reconciliation, job architecture, concurrency and idempotency                   |
-| 04  | [`docs/architecture/04-analytics-engines.md`](docs/architecture/04-analytics-engines.md)     | Canonical bars, timeframe rules, indicator mathematics, Renko, breadth, RS matrix, scanner engine               |
-| 05  | [`docs/architecture/05-api.md`](docs/architecture/05-api.md)                                 | REST conventions, endpoint catalogue, error taxonomy, pagination, rate limiting                                 |
-| 06  | [`docs/architecture/06-security.md`](docs/architecture/06-security.md)                       | Authentication, authorization, token strategy, threat model, controls                                           |
-| 07  | [`docs/architecture/07-operations.md`](docs/architecture/07-operations.md)                   | Observability, audit, testing strategy, deployment and operations, production-readiness gate                    |
-| 08  | [`docs/architecture/08-implementation-plan.md`](docs/architecture/08-implementation-plan.md) | Phased execution sequence with acceptance criteria, risks, effort                                               |
-| —   | [`docs/architecture/DIAGRAMS.md`](docs/architecture/DIAGRAMS.md)                             | The twelve canonical Mermaid diagrams (single source of truth)                                                  |
+| #   | Document                                                                                               | Contents                                                                                                        |
+| --- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| 00  | [`docs/architecture/00-system-architecture.md`](docs/architecture/00-system-architecture.md)           | Assumptions, actors, RBAC, module map, technology decisions (ADR-style), repository layout, deployment topology |
+| 01  | [`docs/architecture/01-domain-model.md`](docs/architecture/01-domain-model.md)                         | Entity catalogue, relationships, state machines, business rules, invariants                                     |
+| 02  | [`docs/architecture/02-database.md`](docs/architecture/02-database.md)                                 | Physical PostgreSQL schema, indexes, partitioning, migrations, seed strategy                                    |
+| 03  | [`docs/architecture/03-ingestion-and-jobs.md`](docs/architecture/03-ingestion-and-jobs.md)             | Ingestion adapters, validation, reconciliation, job architecture, concurrency and idempotency                   |
+| 04  | [`docs/architecture/04-analytics-engines.md`](docs/architecture/04-analytics-engines.md)               | Canonical bars, timeframe rules, indicator mathematics, Renko, breadth, RS matrix, scanner engine               |
+| 05  | [`docs/architecture/05-api.md`](docs/architecture/05-api.md)                                           | REST conventions, endpoint catalogue, error taxonomy, pagination, rate limiting                                 |
+| 06  | [`docs/architecture/06-security.md`](docs/architecture/06-security.md)                                 | Authentication, authorization, token strategy, threat model, controls                                           |
+| 07  | [`docs/architecture/07-operations.md`](docs/architecture/07-operations.md)                             | Observability, audit, testing strategy, deployment and operations, production-readiness gate                    |
+| 08  | [`docs/architecture/08-implementation-plan.md`](docs/architecture/08-implementation-plan.md)           | Phased execution sequence with acceptance criteria, risks, effort                                               |
+| 09  | [`docs/architecture/09-backtesting-and-research.md`](docs/architecture/09-backtesting-and-research.md) | Backtest methodology, bias controls, cost model, research agents, provenance, new APIs                          |
+| —   | [`docs/architecture/DIAGRAMS.md`](docs/architecture/DIAGRAMS.md)                                       | The twelve canonical Mermaid diagrams (single source of truth)                                                  |
 
 ## Coverage of the required specification
 
@@ -106,6 +115,4 @@ pnpm is pinned in `package.json`; without a global install, prefix each command 
 - Analytical engines are pure functions. They never touch the database, the clock, or the network.
 - Only the ingestion module writes to `market_bar`. Everything derived is produced by jobs.
 - No module imports another module's internals. Public entrypoint only, enforced in CI.
-  #   T r a d e s o f t 
-   
-   
+  # Tradesoft

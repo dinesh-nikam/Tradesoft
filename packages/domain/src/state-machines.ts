@@ -1,4 +1,5 @@
 import type {
+  BacktestSweepStatus,
   ErrorCode,
   ImportBatchStatus,
   InstrumentStatus,
@@ -143,5 +144,33 @@ export const instrumentMachine = defineMachine<InstrumentStatus, InstrumentEvent
     { from: 'SUSPENDED', event: 'RESUME', to: 'ACTIVE' },
     { from: 'ACTIVE', event: 'DELIST', to: 'DELISTED' },
     { from: 'SUSPENDED', event: 'DELIST', to: 'DELISTED' },
+  ],
+});
+
+// 01 §3.6 — BacktestSweep (K-3). Queued sweeps are claimed by the worker, which
+// runs combinations deterministically. A sweep may be cancelled while QUEUED or
+// RUNNING; cancellation after RUNNING stops at the next chunk boundary.
+// FAILED is intentionally not terminal — OPERATOR_RETRY may return it to QUEUED.
+export type BacktestSweepEvent =
+  | 'CLAIM'
+  | 'START_RUN'
+  | 'RUN_SUCCEEDED'
+  | 'RUN_FAILED'
+  | 'SWEEP_COMPLETE'
+  | 'SWEEP_FAIL'
+  | 'CANCEL'
+  | 'OPERATOR_RETRY';
+export const backtestSweepMachine = defineMachine<BacktestSweepStatus, BacktestSweepEvent>({
+  name: 'BacktestSweep',
+  initial: ['QUEUED'],
+  terminal: ['COMPLETED', 'CANCELLED'],
+  conflictCode: 'BACKTEST_SWEEP_STATE_INVALID',
+  transitions: [
+    { from: 'QUEUED', event: 'CLAIM', to: 'RUNNING' },
+    { from: 'RUNNING', event: 'SWEEP_COMPLETE', to: 'COMPLETED' },
+    { from: 'RUNNING', event: 'SWEEP_FAIL', to: 'FAILED' },
+    { from: 'QUEUED', event: 'CANCEL', to: 'CANCELLED' },
+    { from: 'RUNNING', event: 'CANCEL', to: 'CANCELLED' },
+    { from: 'FAILED', event: 'OPERATOR_RETRY', to: 'QUEUED' },
   ],
 });

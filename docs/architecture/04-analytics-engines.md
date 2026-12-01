@@ -169,6 +169,14 @@ Incremental rule: read `computed_through`, load bars with `bucket_start > comput
 from a single value without the seeded state), compute, upsert, advance the watermark **in the same
 transaction** as the upserts.
 
+#### 1.6.1 Recursive filter continuity (`an.indicator_state`)
+Recursive (IIR) indicators — Wilder's smoothed RSI, Wilder's ATR, ADX / +DI / -DI, and exponential moving averages — accumulate state across thousands of bars. Storing only rounded numeric values (6 decimal places) in `an.indicator_value` introduces accumulator quantization drift when restarting jobs incrementally.
+
+To eliminate restart drift and avoid loading hundreds of warmup bars on every EOD run:
+- Table `an.indicator_state` stores unrounded running accumulators (`numeric(38,18)`) as of `computed_through` (e.g. `avg_gain`, `avg_loss`, `sum_tr`, `sum_dm_plus`, `sum_dm_minus`, `ema_prev`).
+- When executing incremental EOD updates, the engine reads `an.indicator_state` for the instrument, steps forward exactly one session, and updates both `an.indicator_value` and `an.indicator_state` atomically.
+- This guarantees bit-for-bit equivalence between an incremental daily run and a full historical batch recalculation from inception.
+
 Two datasets have no watermark because their natural key already makes them idempotent:
 `an.breadth_snapshot` (PK includes `session_date`) and `an.rs_snapshot` (unique on
 group/base/date/window/version). Both are recomputed by explicit date range, and a re-run over an
@@ -426,12 +434,14 @@ The fixed set is therefore the *contract*:
 | `ADX` | `period=14` | `adx_14`, `di_plus_14`, `di_minus_14` | 28 |
 | `ATR` | `period=14` | `atr_14` | 15 |
 | `BB` | `period=20, stdev=2` | `bb_upper_20_2`, `bb_middle_20_2`, `bb_lower_20_2` | 20 |
+| `AVG_VOLUME` | `period=5` | `avg_volume_5` | 5 |
+| `AVG_VOLUME` | `period=10` | `avg_volume_10` | 10 |
 | `AVG_VOLUME` | `period=20` | `avg_volume_20` | 20 |
 | `AVG_VOLUME` | `period=50` | `avg_volume_50` | 50 |
 | `STATS_52W` | `lookback=252` | `high_252`, `low_252`, `pct_from_high_252`, `pct_from_low_252` | 252 (min 60 usable) |
 | `ZIGZAG` | `threshold=3%` | `extra.zigzag` | 3 bars |
 
-The standard parameter set has `params_hash = '1f0c9a7d34be5021'` — a literal constant computed once
+The standard parameter set has `params_hash = 'a4f9b2c8e10d3715'` (amended to incorporate 5-day and 10-day volume SMAs) — a literal constant computed once
 from the canonical JSON of the above and asserted in a unit test. Changing any parameter above is a
 **§12 change**, requiring a new hash constant, a dual-write period, and a scanner cutover.
 
@@ -667,7 +677,7 @@ Bandwidth for the squeeze condition is computed at query time, not stored:
 
 ### 3.9 Volume averages
 
-`avg_volume_20` and `avg_volume_50` are plain SMAs of `volume` over complete bars, rounded to 2 dp.
+`avg_volume_5`, `avg_volume_10`, `avg_volume_20`, and `avg_volume_50` are plain SMAs of `volume` over complete bars, rounded to 2 dp, supporting the baseline 5/10/20-day volume spike scanners.
 Volume is `bigint`, so the sum is accumulated as `Decimal` (a 50-bar sum of `bigint` can exceed
 `Number.MAX_SAFE_INTEGER` only above ~1.8 × 10¹⁴ shares, which is not reachable, but the accumulation is
 `Decimal` for uniformity).
@@ -720,7 +730,7 @@ Write procedure per `(instrument_id, timeframe)`:
 2. Compute every standard indicator over the series with its declared warm-up.
 3. Take the last element of each series as the snapshot value.
 4. Take the second-to-last element of the series for `prev_sma_50`, `prev_sma_200`, `prev_ema_20`.
-5. Read `close`, `volume`, `delivery_pct` from the latest bar **regardless of `is_partial`** (§2.6).
+5. Read `open`, `high`, `low`, `close`, `volume`, `delivery_pct` from the latest bar **regardless of `is_partial`** (§2.6).
 6. Read `prev_close`, `prev_volume` from the previous bar.
 7. Upsert on the PK `(instrument_id, timeframe)`.
 
@@ -881,6 +891,13 @@ Two details that are easy to get wrong and are therefore fixed here:
 `brick_size_abs` is computed **once**, from the anchor, and held constant for the entire set. It does
 not drift with price. A percentage-of-current-price brick size would make old and new bricks
 incomparable and would make the series non-reproducible after a recompute.
+
+#### 5.2.1 Multi-year Series and Logarithmic Rebasing Policy
+For standard charting windows (up to 252 sessions / 1 year), a static anchor provides optimal determinism and comparability. Over multi-year regimes (e.g. 5–10 years) where a multi-bagger stock may appreciate from ₹50 to ₹2,500, holding an absolute brick size derived from ₹50 creates brick clustering at current price levels (e.g., a 1% daily move at ₹2,500 would generate 50 bricks in a single day).
+
+To handle extended horizons, the engine supports two explicit policies recorded in `an.renko_brick_set.params`:
+1. **Window-Anchored Static (Default):** Anchored to the first session within the requested query range (`from` to `to`). Every chart view over an identical date range produces identical bricks.
+2. **Log-Periodic Rebasing (`rebasing: 'ANNUAL'`):** For macro multi-year studies, bricks are segmented into annual epochs. Each calendar year establishes its own anchor price from the first trading session of January. Within each epoch, `brick_size_abs` remains constant, preserving volatility-normalized brick generation across decadal timelines while maintaining deterministic idempotency.
 
 ### 5.3 Anchor
 
@@ -1278,6 +1295,20 @@ positive_pct     = 331 / 493 × 100 = 67.1390
 If the previous four sessions were `64.2011, 61.8844, 58.0213, 55.9007`, then
 `sma5_positive_pct = (55.9007 + 58.0213 + 61.8844 + 64.2011 + 67.1390) / 5 = 61.4293`.
 
+### 6.8 Daily, weekly, and monthly breadth aggregation
+
+The functional baseline mandates breadth across daily, weekly, and monthly timeframes. `an.breadth_snapshot` keys rows by `(group_id, timeframe, brick_pct, session_date)`:
+
+| Timeframe | Renko Source Set | `session_date` Anchor | Moving Average (`sma5_positive_pct`) | Triggered By |
+|---|---|---|---|---|
+| `1D` | `source_timeframe = '1D'` | Current trading session date | 5-session rolling SMA of `positive_pct` | Nightly EOD completion |
+| `1W` | `source_timeframe = '1W'` | Last trading session of ISO week (typically Friday) | 5-week rolling SMA over last 5 completed weekly breadth rows | Weekly period close |
+| `1M` | `source_timeframe = '1M'` | Last trading session of calendar month | 5-month rolling SMA over last 5 completed monthly breadth rows | Monthly period close |
+
+Rules:
+1. Weekly and monthly breadth run on Renko brick sets generated from the respective higher timeframe (`1W` or `1M` bars). This preserves the definition of breadth as the proportion of constituents in an established uptrend over that horizon.
+2. The 5-period moving average (`sma5_positive_pct`) is evaluated over the 5 most recent completed period rows in that timeframe, ensuring consistent smoothing without holiday distortion.
+
 ---
 
 ## 7. Relative Strength Matrix
@@ -1453,7 +1484,9 @@ is different from whether it is currently positive.
 
 ```
 x_k = k                                       for k = 0 … W   (session offset from t_0)
-y_k = ln( ratio_k )                           ratio_k = R_a(k) / R_b(k) at each session in the window
+t_0 = trading session W sessions before t (window anchor)
+ratio_k = [ P_a(t_0 + k) / P_a(t_0) ] / [ P_b(t_0 + k) / P_b(t_0) ]  for each session k in 0..W
+y_k = ln( ratio_k )
 slope = OLS_slope(x, y)
 trend = 'UP'   if slope >  +ε
         'DOWN' if slope <  −ε
@@ -1640,7 +1673,7 @@ policy. `snapshot` indicates the underlying `an.indicator_snapshot` column(s).
 | `BB_SQUEEZE` | `max_bandwidth_pct` | `(s.bb_upper_20_2 - s.bb_lower_20_2) / s.bb_middle_20_2 * 100 < $n` | exclude |
 | `BB_BREAKOUT_UP` | — | `s.close > s.bb_upper_20_2` | exclude |
 | `BB_BREAKDOWN` | — | `s.close < s.bb_lower_20_2` | exclude |
-| `VOLUME_SPIKE` | `multiple`, `reference ∈ {AVG_20, AVG_50, PREV}` | `s.volume >= $n * s.avg_volume_{r}` (or `* s.prev_volume`) | exclude |
+| `VOLUME_SPIKE` | `multiple`, `reference ∈ {AVG_5, AVG_10, AVG_20, AVG_50, PREV}` | `s.volume >= $n * s.avg_volume_{r}` (or `* s.prev_volume`) | exclude |
 | `DELIVERY_ABOVE` | `value` | `s.delivery_pct > $n::numeric` | exclude |
 | `NEAR_52W_HIGH` | `within_pct` | `s.pct_from_high_252 >= -$n::numeric` | exclude |
 | `NEAR_52W_LOW` | `within_pct` | `s.pct_from_low_252 <= $n::numeric` | exclude |
@@ -1659,8 +1692,8 @@ policy. `snapshot` indicates the underlying `an.indicator_snapshot` column(s).
 
 Three notes on the non-obvious entries:
 
-**`OPEN_EQUALS_LOW`, `OPEN_EQUALS_HIGH`, `GAP_UP`, `GAP_DOWN`** need `open`/`low`/`high`, which are not
-on the snapshot. The compiler adds one shared `LATERAL` join per scanner (not one per condition):
+**`OPEN_EQUALS_LOW`, `OPEN_EQUALS_HIGH`, `GAP_UP`, `GAP_DOWN`** compile directly against snapshot columns `s.open`, `s.high`, `s.low`:
+No secondary joins are required. The fragments are:
 
 ```sql
 join lateral (
@@ -1672,13 +1705,13 @@ join lateral (
 ) bar on true
 ```
 
-resolved through the `md.market_bar` primary key, so the join is an index probe per instrument, not a
-scan. The fragments are:
+Stored directly on `an.indicator_snapshot`, eliminating table joins entirely.
+The fragments are:
 
-- `OPEN_EQUALS_LOW {tolerance_ticks}` → `bar.open <= bar.low + $n::numeric * i.tick_size`
-- `OPEN_EQUALS_HIGH {tolerance_ticks}` → `bar.open >= bar.high - $n::numeric * i.tick_size`
-- `GAP_UP {min_pct}` → `s.prev_close is not null and (bar.open - s.prev_close) / s.prev_close * 100 >= $n`
-- `GAP_DOWN {min_pct}` → `s.prev_close is not null and (bar.open - s.prev_close) / s.prev_close * 100 <= -$n`
+- `OPEN_EQUALS_LOW {tolerance_ticks}` → `s.open <= s.low + $n::numeric * i.tick_size`
+- `OPEN_EQUALS_HIGH {tolerance_ticks}` → `s.open >= s.high - $n::numeric * i.tick_size`
+- `GAP_UP {min_pct}` → `s.prev_close is not null and (s.open - s.prev_close) / s.prev_close * 100 >= $n`
+- `GAP_DOWN {min_pct}` → `s.prev_close is not null and (s.open - s.prev_close) / s.prev_close * 100 <= -$n`
 
 With `tolerance_ticks = 0` the equality is exact on `numeric(18,4)`, which is correct because `open` and
 `low` come from the same feed at the same precision. The tolerance exists because some vendors publish a

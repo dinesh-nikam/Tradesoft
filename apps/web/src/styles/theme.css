@@ -1,0 +1,1225 @@
+/* TradeSoft High-Precision Financial Workstation Design System */
+
+/* Geist is self-hosted: the SPA's CSP is `font-src 'self'` (06 §9.4). The files are the variable builds from the
+   official `geist` 1.9.2 release, vendored because that package declares Next.js as a peer (licence: OFL-Geist.txt).
+   The variable files carry the full weight axis, so the 450/550/650 steps of the type scale are real weights. */
+@font-face {
+  font-family: 'Geist Sans';
+  src: url('../assets/fonts/Geist-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../assets/fonts/GeistMono-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ----------------------------------------------------------------------------------
+   COLOR — TradeSoft dark-first institutional palette
+   Dark is the default theme and lives on :root; [data-theme='light'] overrides the same names.
+   Components use only these variables. Derived tints are color-mix() of a base token, so they follow the theme.
+---------------------------------------------------------------------------------- */
+:root {
+  color-scheme: dark;
+
+  /* Brand constants (theme-independent) */
+  --ts-brand-orange: #ff4d24;
+  --ts-brand-coral: #ff7048;
+  --ts-brand-peach: #ff9a76;
+  --ts-brand-pink: #f04e8a;
+
+  /* Canvas & surfaces (dark-first) */
+  --ts-bg-canvas: #0b0c10;
+  --ts-bg-canvas-secondary: #111318;
+  --ts-bg-sidebar: #111318;
+  --ts-bg-header: rgba(17, 19, 24, 0.9);
+  --ts-bg-surface: #17191f;
+  --ts-bg-surface-secondary: #20232b;
+  --ts-bg-surface-elevated: #252933;
+  --ts-bg-surface-hover: #2a2e38;
+  --ts-bg-selected: #2e2420;
+  --ts-bg-input: #17191f;
+
+  /* Borders */
+  --ts-border-subtle: #292d36;
+  --ts-border-medium: #333842;
+  --ts-border-strong: #4a4f5c;
+  --ts-border-input: #292d36;
+  --ts-border-focus: #ff7048;
+
+  /* Text */
+  --ts-text-primary: #f4f5f7;
+  --ts-text-secondary: #9299a7;
+  --ts-text-muted: #666d7b;
+  --ts-text-tertiary: var(--ts-text-muted);
+  --ts-text-disabled: #515764;
+  --ts-text-inverse: #0b0c10;
+
+  /* Action */
+  --ts-primary: #ff4d24;
+  --ts-primary-hover: #ff7048;
+  --ts-primary-bg: #2a1a16;
+  --ts-primary-fg: #ffffff;
+  --ts-secondary: #ff7048;
+  --ts-accent: #f04e8a;
+  --ts-accent-soft: #2a1a24;
+
+  /* Glass, shadow, glow */
+  --ts-glass-bg: rgba(23, 25, 31, 0.82);
+  --ts-glass-border: rgba(255, 112, 72, 0.12);
+  --ts-shadow-color: rgba(0, 0, 0, 0.45);
+  --ts-primary-glow: rgba(255, 77, 36, 0.18);
+  --ts-overlay: rgba(0, 0, 0, 0.62);
+
+  /* Market semantics */
+  --ts-bullish: #22c58b;
+  --ts-bullish-hover: #1aae7a;
+  --ts-bullish-bg: #13291f;
+  --ts-bullish-text: #22c58b;
+  --ts-bearish: #ef5350;
+  --ts-bearish-hover: #e04542;
+  --ts-bearish-bg: #2a1616;
+  --ts-bearish-text: #ef5350;
+  --ts-neutral: #f4bf4f;
+  --ts-neutral-bg: #2a2314;
+
+  /* Status */
+  --ts-success: #22c58b;
+  --ts-warning: #f4bf4f;
+  --ts-warning-bg: #2a2314;
+  --ts-danger: #ef5350;
+  --ts-info: #6b9fd6;
+  --ts-info-bg: #162233;
+
+  /* Charts */
+  --ts-chart-bg: #17191f;
+  --ts-chart-grid: #292d36;
+  --ts-chart-axis: #666d7b;
+  --ts-chart-crosshair: #9299a7;
+  --ts-chart-tooltip-bg: #20232b;
+  --ts-chart-tooltip-border: #292d36;
+  --ts-chart-series-1: #ff4d24;
+  --ts-chart-series-2: #ff7048;
+  --ts-chart-series-3: #ff9a76;
+  --ts-chart-series-4: #f04e8a;
+  --ts-chart-series-5: #f4bf4f;
+  --ts-chart-series-6: #6b9fd6;
+  --ts-chart-candle-up: #22c58b;
+  --ts-chart-candle-down: #ef5350;
+  --ts-chart-volume-up: #1a7a55;
+  --ts-chart-volume-down: #8a3331;
+  --ts-chart-ind-ema: #ff9a76;
+  --ts-chart-ind-sma: #6b9fd6;
+  --ts-chart-ind-bollinger: #8490a5;
+  --ts-chart-ind-rsi: #f04e8a;
+  --ts-chart-ind-adx: #f4bf4f;
+  --ts-chart-ind-dmi-pos: #22c58b;
+  --ts-chart-ind-dmi-neg: #ef5350;
+  --ts-chart-ind-fibonacci: #8490a5;
+
+  /* Derived tints */
+  --ts-primary-border: color-mix(in srgb, var(--ts-primary) 30%, transparent);
+  --ts-bullish-border: color-mix(in srgb, var(--ts-bullish) 30%, transparent);
+  --ts-bullish-tint: color-mix(in srgb, var(--ts-bullish) 8%, transparent);
+  --ts-bearish-border: color-mix(in srgb, var(--ts-bearish) 30%, transparent);
+  --ts-bearish-tint: color-mix(in srgb, var(--ts-bearish) 8%, transparent);
+  --ts-warning-border: color-mix(in srgb, var(--ts-warning) 32%, transparent);
+  --ts-info-border: color-mix(in srgb, var(--ts-info) 30%, transparent);
+  --ts-hero-scrim: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ts-bg-surface) 94%, transparent) 0%,
+    color-mix(in srgb, var(--ts-bg-surface) 74%, transparent) 100%
+  );
+  --ts-accent-gradient: linear-gradient(
+    90deg,
+    var(--ts-brand-orange) 0%,
+    var(--ts-brand-coral) 52%,
+    var(--ts-brand-pink) 100%
+  );
+  --ts-canvas-glow:
+    radial-gradient(
+      900px 520px at 8% -8%,
+      color-mix(in srgb, var(--ts-brand-orange) 9%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      760px 480px at 92% 4%,
+      color-mix(in srgb, var(--ts-brand-pink) 6%, transparent),
+      transparent 72%
+    );
+  --ts-card-inner-highlight: inset 0 1px 0 color-mix(in srgb, var(--ts-text-primary) 5%, transparent);
+  --ts-card-texture-dot: rgba(255, 255, 255, 0.045);
+  --ts-card-inset-highlight: inset 16px -16px 36px -12px rgba(255, 255, 255, 0.08);
+  --ts-card-hover-glow: inset 16px -16px 40px -12px rgba(255, 112, 72, 0.13);
+
+  /* Typography */
+  --ts-font-sans: 'Geist Sans', Arial, sans-serif;
+  --ts-font-mono: 'Geist Mono', ui-monospace, Consolas, monospace;
+  --ts-numeric-features: 'tnum' 1, 'lnum' 1;
+
+  --ts-tracking-body: -0.01em;
+  --ts-tracking-heading: -0.035em;
+  --ts-tracking-numeric: -0.025em;
+  --ts-tracking-label: 0.08em;
+  --ts-leading-heading: 1.15;
+
+  /* Geometry & Elevation */
+  --ts-radius-sm: 4px;
+  --ts-radius-md: 8px;
+  --ts-radius-lg: 12px;
+  --ts-radius-full: 9999px;
+  --ts-shadow-card: 0 1px 2px var(--ts-shadow-color), 0 6px 20px -8px var(--ts-shadow-color);
+  --ts-shadow-dropdown: 0 12px 32px -8px var(--ts-shadow-color), 0 0 0 1px var(--ts-border-medium);
+  --ts-shadow-glow: 0 0 0 3px var(--ts-primary-glow);
+
+  /* Transitions */
+  --ts-transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --ts-transition-normal: 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  --ts-bg-canvas: #f4f5f7;
+  --ts-bg-canvas-secondary: #eceef2;
+  --ts-bg-sidebar: #ffffff;
+  --ts-bg-header: rgba(255, 255, 255, 0.9);
+  --ts-bg-surface: #ffffff;
+  --ts-bg-surface-secondary: #f7f8fa;
+  --ts-bg-surface-elevated: #ffffff;
+  --ts-bg-surface-hover: #f0f2f6;
+  --ts-bg-selected: #fdece6;
+  --ts-bg-input: #ffffff;
+
+  --ts-border-subtle: #e5e7ec;
+  --ts-border-medium: #d6d9e0;
+  --ts-border-strong: #b8bcc6;
+  --ts-border-input: #d6d9e0;
+  --ts-border-focus: #ff4d24;
+
+  --ts-text-primary: #17191f;
+  --ts-text-secondary: #5a6070;
+  --ts-text-muted: #8a90a0;
+  --ts-text-tertiary: var(--ts-text-muted);
+  --ts-text-disabled: #b0b4bf;
+  --ts-text-inverse: #ffffff;
+
+  --ts-primary: #ff4d24;
+  --ts-primary-hover: #e6431f;
+  --ts-primary-bg: #fdece6;
+  --ts-secondary: #ff7048;
+  --ts-accent: #f04e8a;
+  --ts-accent-soft: #fce4ec;
+
+  --ts-glass-bg: rgba(255, 255, 255, 0.82);
+  --ts-glass-border: rgba(255, 77, 36, 0.12);
+  --ts-shadow-color: rgba(23, 25, 31, 0.08);
+  --ts-primary-glow: rgba(255, 77, 36, 0.18);
+  --ts-overlay: rgba(23, 25, 31, 0.45);
+  --ts-canvas-glow:
+    radial-gradient(
+      900px 520px at 8% -8%,
+      color-mix(in srgb, var(--ts-brand-orange) 7%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      760px 480px at 92% 4%,
+      color-mix(in srgb, var(--ts-brand-pink) 5%, transparent),
+      transparent 72%
+    );
+  --ts-card-texture-dot: rgba(23, 25, 31, 0.035);
+  --ts-card-inset-highlight: inset 16px -16px 36px -12px rgba(23, 25, 31, 0.05);
+  --ts-card-hover-glow: inset 16px -16px 40px -12px rgba(255, 77, 36, 0.09);
+
+  --ts-bullish: #1aae7a;
+  --ts-bullish-hover: #169668;
+  --ts-bullish-bg: #e6f5ef;
+  --ts-bullish-text: #1aae7a;
+  --ts-bearish: #e04542;
+  --ts-bearish-hover: #c93a38;
+  --ts-bearish-bg: #fce6e6;
+  --ts-bearish-text: #e04542;
+  --ts-neutral: #d4a03a;
+  --ts-neutral-bg: #fbf3e2;
+
+  --ts-success: #1aae7a;
+  --ts-warning: #d4a03a;
+  --ts-warning-bg: #fbf3e2;
+  --ts-danger: #e04542;
+  --ts-info: #4a7fb5;
+  --ts-info-bg: #e6eef7;
+
+  --ts-chart-bg: #ffffff;
+  --ts-chart-grid: #e5e7ec;
+  --ts-chart-axis: #8a90a0;
+  --ts-chart-crosshair: #5a6070;
+  --ts-chart-tooltip-bg: #ffffff;
+  --ts-chart-tooltip-border: #e5e7ec;
+  --ts-chart-series-1: #ff4d24;
+  --ts-chart-series-2: #ff7048;
+  --ts-chart-series-3: #ff9a76;
+  --ts-chart-series-4: #f04e8a;
+  --ts-chart-series-5: #d4a03a;
+  --ts-chart-series-6: #4a7fb5;
+  --ts-chart-candle-up: #1aae7a;
+  --ts-chart-candle-down: #e04542;
+  --ts-chart-volume-up: #7ec9ac;
+  --ts-chart-volume-down: #e89a98;
+  --ts-chart-ind-ema: #ff9a76;
+  --ts-chart-ind-sma: #4a7fb5;
+  --ts-chart-ind-bollinger: #8a90a0;
+  --ts-chart-ind-rsi: #f04e8a;
+  --ts-chart-ind-adx: #d4a03a;
+  --ts-chart-ind-dmi-pos: #1aae7a;
+  --ts-chart-ind-dmi-neg: #e04542;
+  --ts-chart-ind-fibonacci: #8a90a0;
+}
+
+::selection {
+  background-color: var(--ts-accent-soft);
+  color: var(--ts-text-primary);
+}
+
+/* Base Reset & Layout */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--ts-bg-canvas);
+  background-image: var(--ts-canvas-glow);
+  background-attachment: fixed;
+  color: var(--ts-text-primary);
+  font-family: var(--ts-font-sans);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.65;
+  letter-spacing: var(--ts-tracking-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+/* Custom Sleek Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--ts-bg-canvas);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ts-border-medium);
+  border-radius: var(--ts-radius-full);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ts-text-tertiary);
+}
+
+/* Form controls do not inherit type by default; without this, raw buttons and inputs render in the UA font. */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+code,
+kbd,
+samp {
+  font-family: var(--ts-font-mono);
+  font-size: 0.92em;
+}
+
+/* Global Focus Outline for Accessibility */
+:focus-visible {
+  outline: 2px solid var(--ts-primary);
+  outline-offset: 2px;
+}
+
+/* ----------------------------------------------------------------------------------
+   TYPE SCALE
+   Tight, heavy-ish Sans for structure; airy uppercase Mono for machine labels; tabular Mono for every figure.
+---------------------------------------------------------------------------------- */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  color: var(--ts-text-primary);
+  font-weight: 650;
+  letter-spacing: var(--ts-tracking-heading);
+  line-height: var(--ts-leading-heading);
+  text-transform: none;
+}
+
+.ts-page-title {
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: var(--ts-leading-heading);
+}
+
+.ts-section-heading {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: var(--ts-leading-heading);
+}
+
+/* Financial figures: prices, counts, percentages, timestamps. Equal-width digits so columns never jitter. */
+.tabular-nums,
+.ts-num {
+  font-family: var(--ts-font-mono);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: var(--ts-numeric-features);
+  letter-spacing: var(--ts-tracking-numeric);
+}
+
+/* Technical labels: metric captions, nav group names, status chips. */
+.ts-label-tech {
+  font-family: var(--ts-font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: var(--ts-tracking-label);
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+/* Sidebar details adapted from 21st.dev catalog patterns: architectural grouping, restrained glow. */
+.ts-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 0 8px var(--ts-primary-glow));
+}
+
+.ts-nav-group + .ts-nav-group {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ts-border-subtle);
+}
+
+.ts-profile-avatar {
+  box-shadow:
+    0 0 0 1px var(--ts-primary-border),
+    inset 0 1px 0 color-mix(in srgb, var(--ts-text-primary) 8%, transparent);
+}
+
+/* SVG chart axis text. A class, because SVG presentation attributes do not resolve var(). */
+.ts-chart-label {
+  font-family: var(--ts-font-mono);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0;
+  font-feature-settings: var(--ts-numeric-features);
+}
+
+/* Button Component Styles */
+.ts-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: var(--ts-radius-md);
+  font-size: 13px;
+  font-weight: 550;
+  font-family: var(--ts-font-sans);
+  letter-spacing: var(--ts-tracking-body);
+  cursor: pointer;
+  transition: all var(--ts-transition-fast);
+  border: 1px solid transparent;
+  white-space: nowrap;
+  text-decoration: none;
+  line-height: 1.2;
+}
+
+.ts-btn-primary {
+  background-color: var(--ts-primary);
+  color: var(--ts-primary-fg);
+  border-color: var(--ts-primary);
+}
+.ts-btn-primary:hover:not(:disabled) {
+  background-color: var(--ts-primary-hover);
+  box-shadow: var(--ts-shadow-card);
+}
+
+.ts-btn-secondary {
+  background-color: var(--ts-bg-surface-elevated);
+  color: var(--ts-text-primary);
+  border-color: var(--ts-border-medium);
+}
+.ts-btn-secondary:hover:not(:disabled) {
+  background-color: var(--ts-bg-surface-hover);
+  border-color: var(--ts-border-strong);
+  color: var(--ts-text-primary);
+}
+
+.ts-btn-success {
+  background-color: var(--ts-bullish-bg);
+  color: var(--ts-bullish);
+  border-color: var(--ts-bullish-border);
+}
+.ts-btn-success:hover:not(:disabled) {
+  background-color: var(--ts-bullish);
+  color: var(--ts-text-inverse);
+}
+
+.ts-btn-danger {
+  background-color: var(--ts-bearish-bg);
+  color: var(--ts-bearish);
+  border-color: var(--ts-bearish-border);
+}
+.ts-btn-danger:hover:not(:disabled) {
+  background-color: var(--ts-bearish);
+  color: var(--ts-text-inverse);
+}
+
+.ts-btn-sm {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.ts-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Form Controls */
+.ts-input,
+.ts-select,
+.ts-textarea {
+  background-color: var(--ts-bg-input);
+  border: 1px solid var(--ts-border-input);
+  border-radius: var(--ts-radius-md);
+  color: var(--ts-text-primary);
+  font-family: var(--ts-font-sans);
+  font-size: 13px;
+  padding: 8px 12px;
+  transition:
+    border-color var(--ts-transition-fast),
+    box-shadow var(--ts-transition-fast);
+  width: 100%;
+}
+
+.ts-input:focus,
+.ts-select:focus,
+.ts-textarea:focus {
+  border-color: var(--ts-border-focus);
+  box-shadow: 0 0 0 3px var(--ts-primary-glow);
+  outline: none;
+}
+
+.ts-input[type='number'],
+.ts-card input[type='number'] {
+  font-family: var(--ts-font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: var(--ts-numeric-features);
+}
+
+.ts-select {
+  cursor: pointer;
+  appearance: none;
+  /* Chevron drawn from two gradients so it takes the theme color; a data-URI SVG cannot read variables. */
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ts-text-muted) 50%),
+    linear-gradient(135deg, var(--ts-text-muted) 50%, transparent 50%);
+  background-repeat: no-repeat;
+  background-position:
+    calc(100% - 16px) 50%,
+    calc(100% - 11px) 50%;
+  background-size: 5px 5px;
+  padding-right: 32px;
+}
+
+.ts-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ts-text-secondary);
+  margin-bottom: 6px;
+}
+
+/* Card Form Controls & Layout Integration */
+.ts-card form {
+  margin-top: 20px;
+  padding: 16px;
+  background-color: var(--ts-bg-surface-elevated);
+  border: 1px solid var(--ts-border-subtle);
+  border-radius: var(--ts-radius-md);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.ts-card form h3 {
+  width: 100%;
+  font-size: 15px;
+  font-weight: 550;
+  letter-spacing: -0.015em;
+  margin-bottom: 4px;
+  color: var(--ts-text-primary);
+}
+
+.ts-card label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ts-text-secondary);
+}
+
+.ts-card input[type='text'],
+.ts-card input[type='search'],
+.ts-card input[type='date'],
+.ts-card input[type='time'],
+.ts-card input[type='number'],
+.ts-card input[type='email'],
+.ts-card input[type='password'],
+.ts-card select,
+.ts-card textarea {
+  background-color: var(--ts-bg-input);
+  border: 1px solid var(--ts-border-input);
+  border-radius: var(--ts-radius-md);
+  color: var(--ts-text-primary);
+  font-family: var(--ts-font-sans);
+  font-size: 13px;
+  padding: 6px 10px;
+  transition:
+    border-color var(--ts-transition-fast),
+    box-shadow var(--ts-transition-fast);
+}
+
+.ts-card input[type='checkbox'],
+.ts-card input[type='radio'] {
+  accent-color: var(--ts-primary);
+  cursor: pointer;
+  width: 15px;
+  height: 15px;
+}
+
+.ts-card input:focus,
+.ts-card select:focus,
+.ts-card textarea:focus {
+  border-color: var(--ts-border-focus);
+  box-shadow: 0 0 0 2px var(--ts-primary-glow);
+  outline: none;
+}
+
+.ts-card button[type='submit'],
+.ts-card form button:not(.ts-btn) {
+  background-color: var(--ts-primary);
+  color: var(--ts-primary-fg);
+  border: 1px solid var(--ts-primary);
+  border-radius: var(--ts-radius-md);
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: all var(--ts-transition-fast);
+  line-height: 1.2;
+}
+
+.ts-card button[type='submit']:hover,
+.ts-card form button:not(.ts-btn):hover {
+  background-color: var(--ts-primary-hover);
+  box-shadow: var(--ts-shadow-card);
+}
+
+/* Card Container */
+.ts-card {
+  background-color: var(--ts-bg-surface);
+  background-image: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--ts-bg-surface-elevated) 60%, transparent),
+    transparent 45%
+  );
+  border: 1px solid var(--ts-border-subtle);
+  border-radius: var(--ts-radius-lg);
+  box-shadow: var(--ts-shadow-card), var(--ts-card-inner-highlight);
+  padding: 20px;
+  transition:
+    border-color var(--ts-transition-fast),
+    box-shadow var(--ts-transition-fast);
+}
+
+.ts-card:hover {
+  border-color: var(--ts-border-medium);
+  box-shadow:
+    var(--ts-shadow-card),
+    0 0 0 1px var(--ts-primary-border),
+    var(--ts-card-inner-highlight);
+}
+
+.ts-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--ts-border-subtle);
+}
+
+/* Panel headers keep the same optical alignment even when wrapped by a search/filter control. */
+.ts-panel-header {
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  padding: 14px 18px;
+}
+
+.ts-card > .ts-panel-header + .ts-table-container {
+  margin-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-top: 0;
+}
+
+.ts-card-title {
+  font-size: 15px;
+  font-weight: 550;
+  letter-spacing: -0.015em;
+  line-height: var(--ts-leading-heading);
+  color: var(--ts-text-primary);
+}
+
+.ts-card-subtitle {
+  font-size: 12px;
+  color: var(--ts-text-secondary);
+}
+
+/* Metric / Stat Card */
+.ts-metric-card {
+  background-image:
+    radial-gradient(var(--ts-card-texture-dot) 0.45px, transparent 0.65px),
+    radial-gradient(
+      220px 160px at 0% 100%,
+      color-mix(in srgb, var(--ts-primary) 8%, transparent),
+      transparent 75%
+    ),
+    linear-gradient(135deg, var(--ts-bg-surface) 0%, var(--ts-bg-surface-elevated) 100%);
+  background-size:
+    4px 4px,
+    auto,
+    auto;
+  background-repeat: repeat, no-repeat, no-repeat;
+  border: 1px solid var(--ts-border-subtle);
+  border-radius: var(--ts-radius-lg);
+  box-shadow: var(--ts-shadow-card), var(--ts-card-inset-highlight);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform var(--ts-transition-fast),
+    border-color var(--ts-transition-fast),
+    box-shadow var(--ts-transition-fast);
+}
+
+.ts-metric-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--ts-border-medium);
+  box-shadow:
+    var(--ts-shadow-card),
+    var(--ts-card-hover-glow),
+    0 12px 28px -14px var(--ts-primary-glow);
+}
+
+.ts-metric-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--ts-accent-gradient);
+  opacity: 0.85;
+}
+
+.ts-metric-card::after {
+  content: '';
+  position: absolute;
+  top: -48px;
+  right: -42px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--ts-primary-glow), transparent 70%);
+  pointer-events: none;
+}
+
+/* Full-size metric tiles share a baseline so grids stay aligned across differing detail lengths. */
+.ts-metric-card--panel {
+  min-height: 116px;
+}
+
+.ts-metric-detail {
+  margin-top: auto;
+}
+
+.ts-metric-label {
+  font-family: var(--ts-font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ts-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: var(--ts-tracking-label);
+}
+
+.ts-metric-value {
+  font-size: 24px;
+  font-weight: 500;
+  line-height: var(--ts-leading-heading);
+  color: var(--ts-text-primary);
+  font-family: var(--ts-font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: var(--ts-numeric-features);
+  letter-spacing: var(--ts-tracking-numeric);
+}
+
+/* Badges & Tags */
+.ts-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--ts-radius-full);
+  font-family: var(--ts-font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: var(--ts-tracking-label);
+  text-transform: uppercase;
+}
+
+.ts-badge-success {
+  background-color: var(--ts-bullish-bg);
+  color: var(--ts-bullish);
+  border: 1px solid var(--ts-bullish-border);
+  box-shadow: 0 0 12px -5px color-mix(in srgb, var(--ts-bullish) 45%, transparent);
+}
+
+.ts-badge-danger {
+  background-color: var(--ts-bearish-bg);
+  color: var(--ts-bearish);
+  border: 1px solid var(--ts-bearish-border);
+  box-shadow: 0 0 12px -5px color-mix(in srgb, var(--ts-bearish) 45%, transparent);
+}
+
+.ts-badge-warning {
+  background-color: var(--ts-warning-bg);
+  color: var(--ts-warning);
+  border: 1px solid var(--ts-warning-border);
+  box-shadow: 0 0 12px -5px color-mix(in srgb, var(--ts-warning) 45%, transparent);
+}
+
+.ts-badge-info {
+  background-color: var(--ts-info-bg);
+  color: var(--ts-info);
+  border: 1px solid var(--ts-info-border);
+}
+
+.ts-badge-neutral {
+  background-color: var(--ts-bg-surface-secondary);
+  color: var(--ts-text-secondary);
+  border: 1px solid var(--ts-border-subtle);
+}
+
+/* Data Tables */
+.ts-table-container {
+  overflow-x: auto;
+  border: 1px solid var(--ts-border-subtle);
+  border-radius: var(--ts-radius-md);
+  background-color: var(--ts-bg-surface);
+}
+
+.ts-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+
+.ts-table th {
+  background-color: var(--ts-bg-surface-elevated);
+  color: var(--ts-text-secondary);
+  font-family: var(--ts-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: var(--ts-tracking-label);
+  text-transform: uppercase;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ts-border-medium);
+  white-space: nowrap;
+}
+
+.ts-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ts-border-subtle);
+  color: var(--ts-text-primary);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* Numeric cells sit one step lighter than standalone figures so dense columns do not read as bold. */
+.ts-table .tabular-nums,
+.ts-table .ts-num {
+  font-weight: 450;
+}
+
+.ts-table tbody tr {
+  transition: background-color var(--ts-transition-fast);
+}
+
+.ts-table tbody tr:hover {
+  background-color: var(--ts-bg-surface-hover);
+}
+
+/* Alerts */
+.ts-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--ts-radius-md);
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+
+.ts-alert-error {
+  background-color: var(--ts-bearish-bg);
+  border: 1px solid var(--ts-bearish-border);
+  color: var(--ts-bearish-text);
+}
+
+.ts-alert-success {
+  background-color: var(--ts-bullish-bg);
+  border: 1px solid var(--ts-bullish-border);
+  color: var(--ts-bullish-text);
+}
+
+/* Tab Navigation */
+.ts-tab-bar {
+  display: flex;
+  gap: 2px;
+  background-color: var(--ts-bg-input);
+  padding: 3px;
+  border-radius: var(--ts-radius-md);
+  border: 1px solid var(--ts-border-subtle);
+}
+
+.ts-tab-item {
+  padding: 6px 14px;
+  border-radius: var(--ts-radius-sm);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ts-text-secondary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: all var(--ts-transition-fast);
+}
+
+.ts-tab-item:hover {
+  color: var(--ts-text-primary);
+}
+
+.ts-tab-item-active {
+  background-color: var(--ts-bg-surface-elevated);
+  color: var(--ts-primary);
+  font-weight: 550;
+  box-shadow:
+    0 1px 2px var(--ts-shadow-color),
+    0 0 0 1px var(--ts-border-medium);
+}
+
+/* Pulse indicator for live streaming status */
+.ts-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--ts-bullish);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--ts-bullish) 60%, transparent);
+  animation: ts-pulse 2s infinite;
+}
+
+@keyframes ts-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ts-bullish) 60%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--ts-bullish) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ts-bullish) 0%, transparent);
+  }
+}
+
+/* ----------------------------------------------------------------------------------
+   PREMIUM INSTITUTIONAL ANIMATIONS & VISUAL EFFECTS
+---------------------------------------------------------------------------------- */
+
+/* Live Market Ticker Tape */
+.ts-ticker-tape {
+  display: flex;
+  overflow: hidden;
+  user-select: none;
+  background-color: var(--ts-bg-sidebar);
+  border-bottom: 1px solid var(--ts-border-subtle);
+  height: 32px;
+  align-items: center;
+  position: relative;
+  z-index: 5;
+}
+
+.ts-ticker-tape:hover .ts-ticker-track {
+  animation-play-state: paused;
+}
+
+.ts-ticker-track {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  animation: ts-ticker 40s linear infinite;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding-left: 20px;
+}
+
+@keyframes ts-ticker {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.ts-ticker-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-family: var(--ts-font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: var(--ts-numeric-features);
+  cursor: pointer;
+  padding: 3px 8px;
+  border-radius: var(--ts-radius-sm);
+  transition: all var(--ts-transition-fast);
+  text-decoration: none;
+  color: var(--ts-text-primary);
+  border: 1px solid transparent;
+}
+
+.ts-ticker-item:hover {
+  background-color: var(--ts-bg-surface-elevated);
+  border-color: var(--ts-border-subtle);
+}
+
+/* Glassmorphism & Elevation */
+.ts-glass {
+  background: var(--ts-glass-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--ts-glass-border);
+}
+
+.ts-card-hover {
+  transition:
+    transform var(--ts-transition-normal),
+    box-shadow var(--ts-transition-normal),
+    border-color var(--ts-transition-fast);
+}
+
+.ts-card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 12px 30px -5px var(--ts-shadow-color),
+    0 0 0 1px var(--ts-primary-border);
+  border-color: var(--ts-border-strong);
+}
+
+/* Radar Scanner Animation */
+.ts-radar-container {
+  position: relative;
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  border: 1px solid var(--ts-primary-border);
+  background: radial-gradient(circle, var(--ts-primary-glow) 0%, var(--ts-bg-surface-secondary) 70%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.ts-radar-sweep {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    color-mix(in srgb, var(--ts-primary) 32%, transparent) 0deg,
+    color-mix(in srgb, var(--ts-primary) 0%, transparent) 65deg
+  );
+  animation: ts-radar-rotate 3.2s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes ts-radar-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ts-radar-blip {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--ts-bullish);
+  box-shadow: 0 0 8px var(--ts-bullish);
+  animation: ts-blip-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes ts-blip-pulse {
+  0%,
+  100% {
+    transform: scale(0.8);
+    opacity: 0.5;
+  }
+  50% {
+    transform: scale(1.4);
+    opacity: 1;
+  }
+}
+
+/* Subtle background grid pattern for institutional elegance */
+.ts-grid-bg {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--ts-text-primary) 6%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+}
+
+/* ----------------------------------------------------------------------------------
+   DASHBOARD COMPOSITION
+   The two panels share one grid so their headers and table edges align on every width.
+---------------------------------------------------------------------------------- */
+.ts-dashboard-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.ts-dashboard-split > .ts-card {
+  min-width: 0;
+}
+
+@media (max-width: 1180px) {
+  .ts-dashboard-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Respect users who ask the OS to reduce motion: no ambient loops, no card travel. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ----------------------------------------------------------------------------------
+   RESPONSIVE SHELL
+   Desktop keeps the persistent sidebar; below the breakpoint the same nav moves into
+   the drawer so the content column never overflows horizontally.
+---------------------------------------------------------------------------------- */
+.ts-mobile-menu {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .ts-sidebar {
+    display: none !important;
+  }
+
+  .ts-mobile-menu {
+    display: flex !important;
+  }
+
+  .ts-topbar {
+    padding: 0 12px !important;
+  }
+
+  .ts-main {
+    padding: 16px !important;
+  }
+
+  .ts-topbar-clock {
+    display: none !important;
+  }
+
+  .ts-tab-bar {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .ts-topbar {
+    padding: 0 12px !important;
+  }
+
+  .ts-topbar-right {
+    gap: 6px !important;
+  }
+
+  .ts-topbar-quick-search,
+  .ts-topbar-session,
+  .ts-topbar-theme span {
+    display: none !important;
+  }
+
+  .ts-main {
+    padding: 12px !important;
+  }
+
+  .ts-page-title {
+    font-size: 20px !important;
+  }
+
+  .ts-ticker-tape {
+    display: none !important;
+  }
+}

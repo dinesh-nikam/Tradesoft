@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 44" fill="none">
+  <rect width="160" height="44" rx="6" fill="#17251f" stroke="#244c3b" stroke-width="1"/>
+  <path d="M22 13L29 16V22C29 26.5 26 30 22 31C18 30 15 26.5 15 22V16L22 13Z" stroke="#315c49" stroke-width="2" fill="#244c3b"/>
+  <path d="M19 22L21 24L25 19" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="36" y="21" font-family="'Geist Sans', sans-serif" font-size="11" font-weight="700" fill="#ffffff" letter-spacing="0.03em">ARGON2ID + TLS</text>
+  <text x="36" y="32" font-family="'Geist Sans', sans-serif" font-size="8" font-weight="500" fill="#78947b">256-BIT CRYPTOGRAPHIC</text>
+</svg>

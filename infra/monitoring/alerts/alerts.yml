@@ -1,0 +1,277 @@
+# 07 §4.7 Alert Catalogue (AL-01…AL-24)
+# Prometheus alert rules for TradeSoft operational and security infrastructure
+
+groups:
+  - name: tradesoft_availability_and_latency
+    rules:
+      - alert: AL-01-ApiHighErrorRate
+        expr: sum(rate(tradesoft_http_requests_total{status_class="5xx"}[5m])) / sum(rate(tradesoft_http_requests_total[5m])) > 0.01
+        for: 5m
+        labels:
+          priority: P1
+          runbook: RB-01
+          service: api
+        annotations:
+          summary: HTTP 5xx error ratio exceeds 1% over 5 minutes
+          description: More than 1% of API requests are failing with 5xx status codes. Immediate investigation required.
+
+      - alert: AL-02-ApiHighLatency
+        expr: histogram_quantile(0.95, sum by (route) (rate(tradesoft_http_request_duration_seconds_bucket[5m]))) > 0.5
+        for: 10m
+        labels:
+          priority: P2
+          runbook: RB-01
+          service: api
+        annotations:
+          summary: Route p95 duration exceeds 500ms
+          description: API endpoint p95 latency exceeds 500ms for route {{ $labels.route }}. Check pool saturation and slow queries.
+
+  - name: tradesoft_database_and_storage
+    rules:
+      - alert: AL-03-DbPoolSaturated
+        expr: tradesoft_db_pool_in_use / 20 > 0.9
+        for: 5m
+        labels:
+          priority: P1
+          runbook: RB-02
+          service: postgres
+        annotations:
+          summary: PostgreSQL connection pool utilization exceeds 90%
+          description: Database pool is near exhaustion (>90%). Requests are at risk of queuing or failing.
+
+      - alert: AL-04-DbPoolContention
+        expr: sum(rate(tradesoft_db_pool_wait_seconds_count[5m])) > 5
+        for: 10m
+        labels:
+          priority: P2
+          runbook: RB-02
+          service: postgres
+        annotations:
+          summary: High connection pool wait rate
+          description: Significant thread wait contention on database connection pool.
+
+      - alert: AL-12-DiskSpaceLow
+        expr: tradesoft_disk_free_bytes{mount="/"} < 10000000000 or tradesoft_disk_free_bytes{mount="/data"} < 20000000000
+        for: 10m
+        labels:
+          priority: P3
+          runbook: RB-07
+          service: host
+        annotations:
+          summary: Host filesystem disk space low
+          description: Disk space below 10GB on / or 20GB on /data. Paging priority escalates to P1 if below 2GB.
+
+      - alert: AL-13-PartitionRunwayLow
+        expr: tradesoft_pg_partition_runway_months < 3
+        for: 1h
+        labels:
+          priority: P2
+          runbook: RB-06
+          service: postgres
+        annotations:
+          summary: Partition runway under 3 months
+          description: Partition runway for table {{ $labels.table }} is below 3 months. Ingestion will fail if depleted.
+
+      - alert: AL-15-BackupStaleOrWalArchiveFailing
+        expr: tradesoft_backup_age_seconds{kind="BASE"} > 129600 or increase(tradesoft_wal_archive_failures_total[1h]) > 0
+        for: 15m
+        labels:
+          priority: P1
+          runbook: RB-14
+          service: backups
+        annotations:
+          summary: Base backup older than 36h or WAL archiving failure
+          description: Disaster recovery RPO violation. WAL archive failures detected or base backup is stale.
+
+  - name: tradesoft_ingestion_and_jobs
+    rules:
+      - alert: AL-05-JobQueueBacklog
+        expr: tradesoft_job_queue_depth{queue="ingestion",status="QUEUED"} > 200
+        for: 15m
+        labels:
+          priority: P1
+          runbook: RB-08
+          service: worker
+        annotations:
+          summary: Ingestion job backlog exceeds 200 items
+          description: Workers are failing or starved. Queue depth is growing unabated.
+
+      - alert: AL-06-JobDeadLetterDetected
+        expr: increase(tradesoft_job_dead_letter_total{job_type=~"ingestion\\..*"}[15m]) > 0
+        for: 0m
+        labels:
+          priority: P1
+          runbook: RB-03
+          service: worker
+        annotations:
+          summary: Ingestion job dead-lettered
+          description: An ingestion job exhausted retries and entered dead-letter state. File or partition error.
+
+      - alert: AL-07-SchedulerHeartbeatMissing
+        expr: tradesoft_scheduler_heartbeat_age_seconds > 300
+        for: 2m
+        labels:
+          priority: P1
+          runbook: RB-05
+          service: scheduler
+        annotations:
+          summary: Scheduler process heartbeat missing
+          description: Scheduler has not updated heartbeat in over 300s. Jobs will stop firing.
+
+      - alert: AL-08-IndicatorsPipelineLag
+        expr: tradesoft_pipeline_lag_seconds{dataset="INDICATORS"} > 7200
+        for: 15m
+        labels:
+          priority: P1
+          runbook: RB-05
+          service: analytics
+        annotations:
+          summary: Indicators calculation pipeline lag exceeds 2 hours
+          description: Analytical pipeline is falling behind EOD schedule. Risk of missing 20:30 IST target.
+
+      - alert: AL-11-ReconciliationFailure
+        expr: increase(tradesoft_reconciliation_failures_total[15m]) > 0
+        for: 0m
+        labels:
+          priority: P1
+          runbook: RB-04
+          service: ingestion
+        annotations:
+          summary: Market data reconciliation failure
+          description: Reconciliation mismatch in session bars. Unverified bars may be visible.
+
+      - alert: AL-14-RenkoPipelineLag
+        expr: tradesoft_pipeline_lag_seconds{dataset="RENKO"} > 43200
+        for: 30m
+        labels:
+          priority: P3
+          runbook: RB-05
+          service: analytics
+        annotations:
+          summary: Renko brick derivation lag exceeds 12 hours
+          description: Renko derivation queue is lagging behind daily sessions.
+
+      - alert: AL-18-MailQueueStalled
+        expr: tradesoft_mail_queue_oldest_age_seconds > 600
+        for: 5m
+        labels:
+          priority: P2
+          runbook: RB-15
+          service: worker
+        annotations:
+          summary: SMTP mail queue delivery stalled
+          description: Oldest email job in queue exceeds 10 minutes. Password resets or invitations delayed.
+
+      - alert: AL-19-IngestionSourceStale
+        expr: tradesoft_ingestion_source_age_seconds > 90000
+        for: 1h
+        labels:
+          priority: P2
+          runbook: RB-03
+          service: ingestion
+        annotations:
+          summary: Ingestion feed source age exceeds 25 hours
+          description: Vendor feed has not delivered market data for over 25 hours during trading week.
+
+      - alert: AL-24-OpenDataQualityErrors
+        expr: tradesoft_data_quality_open_issues{severity="ERROR"} > 0
+        for: 6h
+        labels:
+          priority: P2
+          runbook: RB-04
+          service: ingestion
+        annotations:
+          summary: Unresolved data quality ERROR findings
+          description: Data quality findings of severity ERROR remain open 6 hours after session close.
+
+  - name: tradesoft_security_and_integrity
+    rules:
+      - alert: AL-09-AnalyticsInvariantViolation
+        expr: tradesoft_analytics_invariant_violations > 0
+        for: 0m
+        labels:
+          priority: P1
+          runbook: RB-16
+          service: analytics
+        annotations:
+          summary: Analytics invariant violation detected
+          description: Mathematical or structural invariant violation in derived analytics. Correctness breached.
+
+      - alert: AL-10-AuditChainVerificationFailure
+        expr: increase(tradesoft_audit_chain_verify_failures_total[1h]) > 0
+        for: 0m
+        labels:
+          priority: P1
+          runbook: RB-10
+          service: audit
+        annotations:
+          summary: Audit hash chain verification failed
+          description: Cryptographic hash chain mismatch in audit log. Possible tampering or corruption.
+
+      - alert: AL-17-RateLimiterDegraded
+        expr: rate(tradesoft_rate_limit_degraded_total[5m]) > 1
+        for: 10m
+        labels:
+          priority: P2
+          runbook: RB-02
+          service: api
+        annotations:
+          summary: Rate limiter failing open under storage degradation
+          description: Storage degradation causing rate limit fail-open path to trigger frequently.
+
+      - alert: AL-20-UnprotectedRoutesDetected
+        expr: tradesoft_authz_unprotected_routes > 0
+        for: 0m
+        labels:
+          priority: P1
+          runbook: RB-11
+          service: api
+        annotations:
+          summary: API contains routes without authorization declaration
+          description: 'Security invariant breached: one or more routes lack public or permission annotation.'
+
+      - alert: AL-21-RefreshTokenReuseDetected
+        expr: increase(tradesoft_auth_token_reuse_total{outcome="REVOKED_FAMILY"}[24h]) > 3
+        for: 0m
+        labels:
+          priority: P2
+          runbook: RB-01
+          service: auth
+        annotations:
+          summary: Multiple refresh token reuse events outside grace window
+          description: Potential token theft or credential replay attack in progress.
+
+      - alert: AL-22-TlsCertificateExpiringSoon
+        expr: tradesoft_tls_cert_expiry_seconds < 604800
+        for: 1h
+        labels:
+          priority: P1
+          runbook: RB-13
+          service: edge
+        annotations:
+          summary: TLS certificate expires in under 7 days
+          description: Edge reverse proxy certificate renewal required before service termination.
+
+      - alert: AL-23-ProcessMemoryLeakMonotonic
+        expr: tradesoft_process_resident_memory_bytes > 1073741824
+        for: 1h
+        labels:
+          priority: P3
+          runbook: RB-01
+          service: host
+        annotations:
+          summary: Process resident memory growth exceeds 1GB
+          description: Monotonic memory growth detected. Inspect heap profile for leaks.
+
+  - name: tradesoft_scanners
+    rules:
+      - alert: AL-16-ScannerSlowOrHighRows
+        expr: histogram_quantile(0.95, rate(tradesoft_scanner_rows_examined_bucket[15m])) > 5000000
+        for: 15m
+        labels:
+          priority: P2
+          runbook: RB-09
+          service: scanners
+        annotations:
+          summary: Scanner examined rows exceeds 5M at p95
+          description: Potential query plan regression or missing index in scanner compiler.

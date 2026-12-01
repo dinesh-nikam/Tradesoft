@@ -505,6 +505,7 @@ string in a handler.
 | `JOB_NOT_FOUND` | 404 | Unknown job |
 | `JOB_STATE_INVALID` | 409 | Retry or cancel illegal from the current status |
 | `JOB_SCHEDULE_NOT_FOUND` | 404 | Unknown schedule |
+| `JOB_SCHEDULE_EXISTS` | 409 | A schedule with this code already exists |
 | `SETTING_NOT_FOUND` | 404 | Unknown setting key |
 | `SETTING_READ_ONLY` | 409 | Boot-time or secret setting cannot be changed via the API |
 | `SETTING_VALUE_INVALID` | 422 | Value fails the setting's schema |
@@ -1005,6 +1006,7 @@ is then subject to resource-level ownership rules from `00` §4.3.
 | `POST` | `/instruments` | `instrument:write` | Create an instrument |
 | `GET` | `/instruments/{id}` | `instrument:read` | Read an instrument |
 | `PATCH` | `/instruments/{id}` | `instrument:write` | Update an instrument |
+| `GET` | `/instruments/{id}/levels` | `instrument:read` | Pivot points, swing support/resistance zones and a risk-based position size from stored bars |
 | `GET` | `/instruments/{id}/aliases` | `instrument:read` | Symbol aliases |
 | `POST` | `/instruments/{id}/aliases` | `instrument:write` | Add a symbol alias |
 | `DELETE` | `/instruments/{id}/aliases/{aliasId}` | `instrument:write` | Remove an alias |
@@ -1358,7 +1360,7 @@ Rules:
 
 #### 12.3.1 Chart indicator catalogue
 
-The eight overlays the SPA may request, each mapping to a stored `indicator_value` series and a
+The fifteen overlays the SPA may request, each mapping to a stored `indicator_value` series and a
 documented parameterisation from `04` §3.1:
 
 | Code | Parameters | Warm-up | Renders as |
@@ -1371,6 +1373,13 @@ documented parameterisation from `04` §3.1:
 | `BB_20_2` | period 20, 2σ | 20 | Three lines |
 | `RSI_14` | period 14 | 15 | Separate pane, 0–100 |
 | `ADX_14` | period 14 | 28 | Separate pane, 0–100 |
+| `DMI_14` | period 14 | 28 | Separate pane (+DI, -DI composite) |
+| `DMI_PLUS_14` | period 14 | 28 | Directional line (+DI, green) |
+| `DMI_MINUS_14` | period 14 | 28 | Directional line (-DI, red) |
+| `AVG_VOLUME_5` | period 5 | 5 | Volume pane line overlay |
+| `AVG_VOLUME_10` | period 10 | 10 | Volume pane line overlay |
+| `AVG_VOLUME_20` | period 20 | 20 | Volume pane line overlay |
+| `AVG_VOLUME_50` | period 50 | 50 | Volume pane line overlay |
 
 Requesting an overlay outside this list returns `422 CHART_OVERLAY_UNKNOWN`. The list is also returned
 by `GET /meta`, so the SPA builds its overlay menu from the server rather than from a hardcoded array
@@ -1596,7 +1605,7 @@ Returns the registry the SPA uses to build the condition editor. Without it, the
       "label": "Volume spike",
       "params": [
         { "name": "multiple", "kind": "DECIMAL", "required": true, "min": "0.1", "max": "100", "scale": 2 },
-        { "name": "reference", "kind": "ENUM", "required": true, "values": ["AVG_20", "AVG_50", "PREV"] }
+        { "name": "reference", "kind": "ENUM", "required": true, "values": ["AVG_5", "AVG_10", "AVG_20", "AVG_50", "PREV"] }
       ]
     }
   ]
@@ -1930,6 +1939,418 @@ One call, cached, that lets the SPA avoid every hardcoded list that would otherw
 
 `GET /meta` carries no market data and no user data, which is what makes it safe to cache for five
 minutes and safe to serve to any authenticated principal regardless of role.
+
+### 12.15 `GET /dashboard`
+
+The single roundtrip that powers the TradeSoft landing dashboard. Composed from the canonical
+`md.instrument_daily_snapshot`, `an.indicator_snapshot`, `an.breadth_snapshot` and
+`md.import_batch` read-models for one session; absent components come back as `null`/`[]`, never as
+invented values. Every response names the session it describes.
+
+```
+GET /api/v1/dashboard
+  ?exchange=NSE
+  &asOfDate=2026-03-13
+  &limitMovers=10
+```
+
+#### Request parameters
+
+| Parameter | Type | Default | Validation |
+|---|---|---|---|
+| `exchange` | string | `NSE` | Active exchange code |
+| `asOfDate` | `YYYY-MM-DD` | latest completed session | ISO 8601 calendar date |
+| `limitMovers` | integer | `10` | 5–50 |
+
+#### Response `200 OK`
+
+```json
+{
+  "asOfDate": "2026-03-13",
+  "exchange": "NSE",
+  "freshness": {
+    "isComplete": true,
+    "lastBatchCompletedAt": "2026-03-13T16:45:12.000Z",
+    "computedAt": "2026-03-13T16:45:12.000Z"
+  },
+  "counts": { "instruments": 500, "activeInstruments": 487, "exchanges": 5 },
+  "benchmarks": [
+    {
+      "instrumentId": "018f2c4a-6e54-7821-b0e2-12a4b8c9d0e1",
+      "symbol": "NIFTY50",
+      "close": "22510.450000",
+      "change": "125.300000",
+      "changePct": "0.559700",
+      "high52w": "22780.000000",
+      "low52w": "18837.850000",
+      "turnover": "34250123000.00"
+    },
+    {
+      "symbol": "NIFTY BANK",
+      "close": "48150.200000",
+      "change": "-85.600000",
+      "changePct": "-0.177400",
+      "high52w": "49050.000000",
+      "low52w": "42105.400000",
+      "turnover": "18450980000.00"
+    }
+  ],
+  "sectorPerformance": [
+    {
+      "sectorCode": "NIFTY_IT",
+      "sectorName": "Nifty IT",
+      "advanceDeclineRatio": "3.500000",
+      "averageChangePct": "1.450000",
+      "positiveBreadthPct": "78.500000"
+    },
+    {
+      "sectorCode": "NIFTY_AUTO",
+      "sectorName": "Nifty Auto",
+      "advanceDeclineRatio": "1.200000",
+      "averageChangePct": "0.620000",
+      "positiveBreadthPct": "55.000000"
+    }
+  ],
+  "topGainers": [
+    {
+      "instrumentId": "018f2c4a-6e54-7821-b0e2-12a4b8c9d0e1",
+      "symbol": "TCS",
+      "name": "Tata Consultancy Services Ltd",
+      "close": "4125.500000",
+      "changePct": "3.850000",
+      "volume": "4850230",
+      "avgVolume20": "2100450.00",
+      "volumeSpikeRatio": "2.309100",
+      "near52wHigh": true
+    }
+  ],
+  "topLosers": [
+    {
+      "instrumentId": "018f2c4a-6e54-7821-b0e2-12a4b8c9d0e2",
+      "symbol": "INFY",
+      "name": "Infosys Ltd",
+      "close": "1580.200000",
+      "changePct": "-2.450000",
+      "volume": "6200150",
+      "avgVolume20": "4500200.00",
+      "volumeSpikeRatio": "1.377700",
+      "near52wHigh": false
+    }
+  ],
+  "topVolume": [
+    {
+      "instrumentId": "018f2c4a-6e54-7821-b0e2-12a4b8c9d0e3",
+      "symbol": "SBIN",
+      "name": "State Bank of India",
+      "close": "820.100000",
+      "changePct": "0.290000",
+      "volume": "48200150",
+      "avgVolume20": "15400200.00",
+      "volumeSpikeRatio": "3.129800",
+      "near52wHigh": false
+    }
+  ],
+  "breadthSummary": {
+    "groupCode": "NIFTY500",
+    "brickPct": 1.0,
+    "positivePct": "62.400000",
+    "sma5PositivePct": "59.800000"
+  }
+}
+```
+
+#### Cache policy
+
+The response is a session-scoped read of settled data. It is not marked `immutable` because an EOD
+correction can revise the same session; clients may cache it for 60 seconds and revalidate.
+
+#### Error conditions
+
+| Condition | Response |
+|---|---|
+| No snapshot exists for the exchange | `503 SERVICE_UNAVAILABLE` |
+| `asOfDate` supplied but has no snapshot rows | `422 VALIDATION_FAILED` |
+| Invalid date or unknown exchange | `422 VALIDATION_FAILED` |
+
+---
+
+### 12.16 `GET /dashboard/freshness`
+
+Returns ingestion and analytical pipeline synchronization status across exchanges and timeframes.
+Used by the client application health indicator and status bar.
+
+```
+GET /api/v1/dashboard/freshness
+```
+
+#### Response `200 OK`
+
+```json
+{
+  "asOf": "2026-03-13T16:50:00.000Z",
+  "freshness": [
+    {
+      "exchange": "NSE",
+      "timeframe": "1D",
+      "latestBucket": "2026-03-13T00:00:00.000Z",
+      "isComplete": true,
+      "updatedAt": "2026-03-13T16:45:12.000Z"
+    },
+    {
+      "exchange": "BSE",
+      "timeframe": "1D",
+      "latestBucket": "2026-03-13T00:00:00.000Z",
+      "isComplete": true,
+      "updatedAt": "2026-03-13T16:48:30.000Z"
+    },
+    {
+      "exchange": "MCX",
+      "timeframe": "1D",
+      "latestBucket": "2026-03-12T00:00:00.000Z",
+      "isComplete": false,
+      "updatedAt": "2026-03-12T23:55:00.000Z"
+    }
+  ]
+}
+```
+
+---
+
+### 12.17 `GET /instruments/{id}/zigzag`
+
+Computes deterministic swing pivots and standard Fibonacci retracement / extension levels
+(0.0%, 23.6%, 38.2%, 50.0%, 61.8%, 78.6%, 100.0%, 127.2%, 161.8%) from bar data.
+
+```
+GET /api/v1/instruments/018f2c4a-6e54-7821-b0e2-12a4b8c9d0e1/zigzag
+  ?timeframe=1D
+  &threshold=5.0
+  &from=2025-01-01
+  &to=2026-03-13
+  &maxPivots=50
+```
+
+#### Request parameters
+
+| Parameter | Type | Default | Validation |
+|---|---|---|---|
+| `timeframe` | string | `1D` | Standard timeframe code |
+| `threshold` | number | `5.0` | Minimum swing percentage (1.0 to 50.0) |
+| `from` | `YYYY-MM-DD` | 1 year prior | ISO 8601 calendar date |
+| `to` | `YYYY-MM-DD` | latest session | ISO 8601 calendar date |
+| `maxPivots` | integer | `100` | 2 to 500 |
+
+#### Response `200 OK`
+
+```json
+{
+  "instrumentId": "018f2c4a-6e54-7821-b0e2-12a4b8c9d0e1",
+  "timeframe": "1D",
+  "thresholdPct": 5.0,
+  "pivots": [
+    {
+      "index": 12,
+      "date": "2025-02-10",
+      "price": "3850.000000",
+      "type": "LOW",
+      "provisional": false
+    },
+    {
+      "index": 35,
+      "date": "2025-04-18",
+      "price": "4260.500000",
+      "type": "HIGH",
+      "provisional": false
+    },
+    {
+      "index": 62,
+      "date": "2025-06-25",
+      "price": "3940.000000",
+      "type": "LOW",
+      "provisional": false
+    },
+    {
+      "index": 98,
+      "date": "2025-09-12",
+      "price": "4350.000000",
+      "type": "HIGH",
+      "provisional": true
+    }
+  ],
+  "currentLevels": [
+    { "ratio": 0.0, "price": "4350.000000" },
+    { "ratio": 0.236, "price": "4253.240000" },
+    { "ratio": 0.382, "price": "4193.380000" },
+    { "ratio": 0.5, "price": "4145.000000" },
+    { "ratio": 0.618, "price": "4096.620000" },
+    { "ratio": 0.786, "price": "4027.740000" },
+    { "ratio": 1.0, "price": "3940.000000" },
+    { "ratio": 1.272, "price": "3828.480000" },
+    { "ratio": 1.618, "price": "3686.620000" }
+  ],
+  "truncated": false
+}
+```
+
+---
+
+### 12.18 `GET /market/quotes`
+
+The bulk quote read used by the market heatmap and market tape. It is a **session-dated** read from
+`md.instrument_daily_snapshot`, never an intraday stream: every payload names its `asOfDate` and the
+snapshot `computedAt`. One call returns at most 200 instruments (D-05-16).
+
+```
+GET /api/v1/market/quotes
+  ?exchange=NSE
+  &groupId=NIFTY500
+  &sectorCode=BANK
+  &asOfDate=2026-03-13
+  &limit=100
+```
+
+| Parameter | Type | Default | Validation |
+|---|---|---|---|
+| `exchange` | string | `NSE` | Known exchange code |
+| `groupId` | string | — | Market-group UUID or code |
+| `sectorCode` | string | — | Sector code active on `asOfDate` |
+| `asOfDate` | `YYYY-MM-DD` | latest snapshot | Must contain snapshot rows |
+| `limit` | integer | `100` | 1–200 |
+
+#### Response `200 OK`
+
+```json
+{
+  "asOfDate": "2026-03-13",
+  "computedAt": "2026-03-13T16:45:12.000Z",
+  "items": [
+    {
+      "instrumentId": "018f2c4a-6e54-7821-b0e2-12a4b8c9d0e1",
+      "symbol": "TCS",
+      "name": "Tata Consultancy Services Ltd",
+      "instrumentType": "EQUITY",
+      "exchangeCode": "NSE",
+      "sessionDate": "2026-03-13",
+      "close": "4125.5000",
+      "prevClose": "3972.6000",
+      "change": "152.9000",
+      "changePct": "3.8500",
+      "volume": "4850230",
+      "turnover": "19991245670.0000",
+      "avgVolume20": "2100450.00",
+      "volumeSpikeRatio": "2.3091",
+      "near52wHigh": true,
+      "high52w": "4300.0000",
+      "low52w": "3100.0000",
+      "rsi14": "62.450000",
+      "sectorCode": "ITSV",
+      "sectorName": "Information Technology"
+    }
+  ]
+}
+```
+
+A null `change`, `changePct`, `avgVolume20`, `rsi14`, or `sectorCode` means the source does not have
+that value for the session; clients must render it as “—” rather than substituting a figure.
+
+#### Error conditions
+
+| Condition | Response |
+|---|---|
+| No snapshot exists for the exchange | `503 SERVICE_UNAVAILABLE` |
+| `asOfDate` supplied but has no snapshot rows | `422 VALIDATION_FAILED` |
+| Unknown exchange or group | `422 VALIDATION_FAILED` |
+
+---
+
+### 12.19 `GET /scanners/run`
+
+Runs one of the preset screens synchronously over the latest validated bars and indicator snapshots.
+It does **not** persist a `scan.scanner_run` row and it is **not** real-time: the response carries
+`asOfDate` (the session scanned) and `runAt` (when the computation ran). The SPA labels every result
+with `asOfDate`.
+
+```
+GET /api/v1/scanners/run
+  ?preset=FIFTY_TWO_WEEK_HIGH
+  &groupId=NIFTY500
+  &timeframe=1D
+  &fast=50
+  &slow=200
+  &limit=100
+```
+
+| Parameter | Type | Default | Validation |
+|---|---|---|---|
+| `preset` | enum | required | `FIFTY_TWO_WEEK_HIGH`, `FIFTY_TWO_WEEK_LOW`, `VOLUME_SPIKE`, `GOLDEN_CROSS`, `DEATH_CROSS`, `OPEN_EQ_LOW`, `OPEN_EQ_HIGH`, `MA_CROSS_UP`, `MA_CROSS_DOWN` |
+| `groupId` | string | all active equities/ETFs | Market-group UUID or code |
+| `timeframe` | enum | `1D` | `1D`, `1W`, `1M` |
+| `fast` / `slow` | integer | `50` / `200` | Each 20, 50 or 200; `fast < slow` |
+| `limit` | integer | `100` | 1–200 |
+
+Preset semantics:
+
+| Preset | Condition |
+|---|---|
+| `FIFTY_TWO_WEEK_HIGH` | `close >= high_252` |
+| `FIFTY_TWO_WEEK_LOW` | `close <= low_252` |
+| `VOLUME_SPIKE` | `volume >= 2 × avg_volume_20` |
+| `GOLDEN_CROSS` | `sma_50 > sma_200` today and `prev_sma_50 <= prev_sma_200` |
+| `DEATH_CROSS` | `sma_50 < sma_200` today and `prev_sma_50 >= prev_sma_200` |
+| `OPEN_EQ_LOW` / `OPEN_EQ_HIGH` | session open equals the session low / high |
+| `MA_CROSS_UP` / `MA_CROSS_DOWN` | newest two `an.indicator_value` buckets for the chosen SMAs cross |
+
+The moving-average presets only run when the newest `an.indicator_value` bucket belongs to the same
+session as the bars; otherwise `indicatorAsOf` is `null` and no rows are returned, so stale indicator
+state is never presented as a current cross.
+
+#### Response `200 OK`
+
+```json
+{
+  "preset": "GOLDEN_CROSS",
+  "label": "Golden cross",
+  "signal": "SMA 50 crossed above SMA 200",
+  "timeframe": "1D",
+  "groupId": null,
+  "asOfDate": "2026-03-13",
+  "indicatorAsOf": null,
+  "runAt": "2026-03-14T06:12:44.310Z",
+  "universeCount": 500,
+  "matchedCount": 1,
+  "items": [
+    {
+      "instrumentId": "018f2c4a-6e54-7821-b0e2-12a4b8c9d0e1",
+      "symbol": "TCS",
+      "name": "Tata Consultancy Services Ltd",
+      "instrumentType": "EQUITY",
+      "exchangeCode": "NSE",
+      "sessionDate": "2026-03-13",
+      "close": "4125.5000",
+      "prevClose": "3972.6000",
+      "change": "152.9000",
+      "changePct": "3.8500",
+      "volume": "4850230",
+      "turnover": "19991245670.0000",
+      "avgVolume20": "2100450.00",
+      "volumeSpikeRatio": "2.3091",
+      "near52wHigh": true,
+      "high52w": "4300.0000",
+      "low52w": "3100.0000",
+      "rsi14": "62.450000",
+      "sectorCode": "ITSV",
+      "sectorName": "Information Technology"
+    }
+  ]
+}
+```
+
+#### Error conditions
+
+| Condition | Response |
+|---|---|
+| No validated bars for the timeframe | `200` with `asOfDate: null`, `universeCount: 0`, `items: []` |
+| Unknown group or invalid MA pair | `422 VALIDATION_FAILED` |
 
 ---
 

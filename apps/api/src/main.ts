@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import pg from 'pg';
 import { exitOnConfigError, loadConfig, type LoadedConfig } from '@tradesoft/config';
-import { createKeyring, pollRevocations, RevocationSet } from '@tradesoft/db';
+import { createKeyring, HEAD_MIGRATION_VERSION, pollRevocations, RevocationSet } from '@tradesoft/db';
 import { createLogger } from '@tradesoft/observability';
 import { buildApp } from './app.ts';
 
@@ -69,6 +69,9 @@ const app = buildApp(
     },
     importRoot: config.IMPORT_ROOT,
     uploadMaxBytes: config.UPLOAD_MAX_BYTES,
+    opsMetricsToken: secrets.OPS_METRICS_TOKEN?.reveal(),
+    buildSha: config.BUILD_SHA,
+    schemaHeadVersion: HEAD_MIGRATION_VERSION,
     isReady: async () =>
       revocations.lastPollAt !== null && pollFailures < 5 && (await pool.query('select 1')).rowCount === 1,
   },

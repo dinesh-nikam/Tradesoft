@@ -8,6 +8,8 @@ export const uuidV7 = z
     'Expected a lowercase UUIDv7',
   );
 
+export const uuid = z.string().uuid();
+
 // 05 §4.3: exchange-local trading date, YYYY-MM-DD, a real calendar date.
 export const isoDate = z
   .string()

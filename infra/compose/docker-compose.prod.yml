@@ -1,0 +1,115 @@
+# TradeSoft Production Topology (07 §3.1, §7.1, OPS-D-01)
+# One image digest across api, worker, scheduler, and migrate.
+services:
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - /var/www/tradesoft/spa:/var/www/html:ro
+    depends_on:
+      - api
+
+  api:
+    image: ${IMAGE_DIGEST:-tradesoft:latest}
+    restart: unless-stopped
+    command: ['node', 'apps/api/src/main.ts']
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
+      TRUST_PROXY_HOPS: '1'
+      DATABASE_POOL_MAX: '20'
+      LOG_LEVEL: info
+      LOG_SINK: stdout
+      HTTP_BODY_LIMIT_BYTES: '1048576'
+      UPLOAD_MAX_BYTES: '20971520'
+      IMPORT_ROOT: /data/imports
+      BUILD_SHA: ${BUILD_SHA:-production}
+    secrets:
+      - JWT_SIGNING_KEY_CURRENT
+      - JWT_SIGNING_KEY_PREVIOUS
+      - MFA_ENCRYPTION_KEY
+      - CURSOR_SECRET
+      - DATABASE_URL
+      - OPS_METRICS_TOKEN
+    volumes:
+      - raw_imports:/data/imports
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:3000/readyz']
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  worker:
+    image: ${IMAGE_DIGEST:-tradesoft:latest}
+    restart: unless-stopped
+    command: ['node', 'apps/worker/src/main.ts']
+    environment:
+      NODE_ENV: production
+      DATABASE_POOL_MAX: '10'
+      JOB_CONCURRENCY: '4'
+      LOG_LEVEL: info
+      LOG_SINK: stdout
+      IMPORT_ROOT: /data/imports
+      MAIL_HOST: ${MAIL_HOST}
+      MAIL_PORT: '587'
+      MAIL_FROM: ${MAIL_FROM}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
+      BUILD_SHA: ${BUILD_SHA:-production}
+    secrets:
+      - DATABASE_URL
+      - SMTP_PASSWORD
+    volumes:
+      - raw_imports:/data/imports
+
+  scheduler:
+    image: ${IMAGE_DIGEST:-tradesoft:latest}
+    restart: unless-stopped
+    command: ['node', 'apps/scheduler/src/main.ts']
+    environment:
+      NODE_ENV: production
+      DATABASE_POOL_MAX: '2'
+      SCHEDULER_TICK_MS: '15000'
+      LOG_LEVEL: info
+      BUILD_SHA: ${BUILD_SHA:-production}
+    secrets:
+      - DATABASE_URL
+
+  migrate:
+    image: ${IMAGE_DIGEST:-tradesoft:latest}
+    profiles: ['tools']
+    command: ['node', 'packages/db/src/migrate-cli.ts']
+    environment:
+      NODE_ENV: production
+    secrets:
+      - MIGRATOR_DATABASE_URL
+
+secrets:
+  JWT_SIGNING_KEY_CURRENT:
+    file: /run/secrets/JWT_SIGNING_KEY_CURRENT
+  JWT_SIGNING_KEY_PREVIOUS:
+    file: /run/secrets/JWT_SIGNING_KEY_PREVIOUS
+  MFA_ENCRYPTION_KEY:
+    file: /run/secrets/MFA_ENCRYPTION_KEY
+  CURSOR_SECRET:
+    file: /run/secrets/CURSOR_SECRET
+  DATABASE_URL:
+    file: /run/secrets/DATABASE_URL
+  MIGRATOR_DATABASE_URL:
+    file: /run/secrets/MIGRATOR_DATABASE_URL
+  SMTP_PASSWORD:
+    file: /run/secrets/SMTP_PASSWORD
+  OPS_METRICS_TOKEN:
+    file: /run/secrets/OPS_METRICS_TOKEN
+
+volumes:
+  caddy_data:
+  caddy_config:
+  raw_imports:

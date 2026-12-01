@@ -3,10 +3,25 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { inspect } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig } from '../src/index.ts';
+import { ConfigError, loadConfig, Secret } from '../src/index.ts';
 
 const noSecrets = mkdtempSync(path.join(tmpdir(), 'ts-secrets-empty-'));
 const devEnv = { DATABASE_URL: 'postgres://app:change-me@localhost/tradesoft' };
+const workerEnv = {
+  ...devEnv,
+  MAIL_FROM: 'noreply@trade.example',
+  MAIL_HOST: 'smtp.trade.example',
+  PUBLIC_ORIGIN: 'https://trade.example',
+  SMTP_PASSWORD: 'smtp-password-value',
+};
+const apiEnv = {
+  ...devEnv,
+  PUBLIC_ORIGIN: 'https://trade.example',
+  JWT_SIGNING_KEY_CURRENT: 'jwt-current-value',
+  MFA_ENCRYPTION_KEY: 'mfa-encryption-value',
+  CURSOR_SECRET: 'cursor-secret-value',
+  OPS_METRICS_TOKEN: 'ops-metrics-value',
+};
 
 function problems(fn: () => unknown): string[] {
   try {
@@ -90,5 +105,162 @@ describe('loadConfig', () => {
     expect(() => JSON.stringify(secrets)).toThrow(/cannot be serialised/);
     expect(String(secrets.DATABASE_URL)).toBe('[secret]');
     expect(inspect(secrets)).not.toContain('change-me');
+  });
+
+  it('loads optional worker provider settings and Secret-backed keys', () => {
+    const { config, secrets } = loadConfig({
+      service: 'worker',
+      secretsDir: noSecrets,
+      env: {
+        ...workerEnv,
+        OPENAI_API_KEY: 'openai-secret-value',
+        ANTHROPIC_API_KEY: 'anthropic-secret-value',
+        GEMINI_API_KEY: 'gemini-secret-value',
+        LOCAL_API_KEY: 'local-secret-value',
+        OPENAI_BASE_URL: 'https://openai.gateway.example/v1',
+        OPENAI_MODEL: 'gpt-pinned',
+        OPENAI_INPUT_PRICE_PER_MILLION: '1.250000',
+        OPENAI_OUTPUT_PRICE_PER_MILLION: '2.500000',
+        LOCAL_AI_ENABLED: 'true',
+        LOCAL_BASE_URL: 'http://127.0.0.1:11434/v1',
+        AI_PROVIDER_TIMEOUT_MS: '45000',
+        AI_PROVIDER_MAX_OUTPUT_TOKENS: '4096',
+      },
+    });
+
+    expect(config).toMatchObject({
+      OPENAI_BASE_URL: 'https://openai.gateway.example/v1',
+      ANTHROPIC_BASE_URL: 'https://api.anthropic.com/v1',
+      GEMINI_BASE_URL: 'https://generativelanguage.googleapis.com/v1beta',
+      OPENAI_MODEL: 'gpt-pinned',
+      OPENAI_INPUT_PRICE_PER_MILLION: '1.250000',
+      OPENAI_OUTPUT_PRICE_PER_MILLION: '2.500000',
+      LOCAL_AI_ENABLED: true,
+      LOCAL_BASE_URL: 'http://127.0.0.1:11434/v1',
+      AI_PROVIDER_TIMEOUT_MS: 45_000,
+      AI_PROVIDER_MAX_OUTPUT_TOKENS: 4_096,
+    });
+    expect(secrets.OPENAI_API_KEY).toBeInstanceOf(Secret);
+    expect(secrets.ANTHROPIC_API_KEY?.reveal()).toBe('anthropic-secret-value');
+    expect(secrets.GEMINI_API_KEY?.reveal()).toBe('gemini-secret-value');
+    expect(secrets.LOCAL_API_KEY?.reveal()).toBe('local-secret-value');
+    expect(() => JSON.stringify(secrets)).toThrow(/cannot be serialised/);
+    expect(inspect(secrets)).not.toContain('secret-value');
+  });
+
+  it('keeps provider secrets optional and local disabled by default', () => {
+    const { config, secrets } = loadConfig({ service: 'worker', env: workerEnv, secretsDir: noSecrets });
+    expect(config.LOCAL_AI_ENABLED).toBe(false);
+    expect(config.LOCAL_BASE_URL).toBeUndefined();
+    expect(secrets.OPENAI_API_KEY).toBeUndefined();
+    expect(secrets.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(secrets.GEMINI_API_KEY).toBeUndefined();
+    expect(secrets.LOCAL_API_KEY).toBeUndefined();
+  });
+
+  it('never loads provider keys or settings for api or scheduler services', () => {
+    const providerEnv = {
+      OPENAI_API_KEY: 'openai-must-not-load',
+      OPENAI_BASE_URL: 'not-a-url',
+      LOCAL_AI_ENABLED: 'true',
+    };
+    for (const [service, env] of [
+      ['api', { ...apiEnv, ...providerEnv }],
+      ['scheduler', { ...devEnv, ...providerEnv }],
+    ] as const) {
+      const { config, secrets } = loadConfig({ service, env, secretsDir: noSecrets });
+      expect(secrets.OPENAI_API_KEY).toBeUndefined();
+      expect(secrets.ANTHROPIC_API_KEY).toBeUndefined();
+      expect(secrets.GEMINI_API_KEY).toBeUndefined();
+      expect(secrets.LOCAL_API_KEY).toBeUndefined();
+      expect(config.OPENAI_BASE_URL).toBeUndefined();
+      expect(config.LOCAL_AI_ENABLED).toBeUndefined();
+    }
+  });
+
+  it('preserves required worker secrets and reports names without values', () => {
+    const withoutSmtp: Record<string, string | undefined> = { ...workerEnv };
+    delete withoutSmtp.SMTP_PASSWORD;
+    const found = problems(() =>
+      loadConfig({
+        service: 'worker',
+        env: { ...withoutSmtp, OPENAI_API_KEY: 'openai-secret-value' },
+        secretsDir: noSecrets,
+      }),
+    ).join('\n');
+    expect(found).toContain('SMTP_PASSWORD: required secret is missing');
+    expect(found).not.toContain('openai-secret-value');
+  });
+
+  it('requires an explicit local endpoint when local AI is enabled', () => {
+    const found = problems(() =>
+      loadConfig({
+        service: 'worker',
+        env: { ...workerEnv, LOCAL_AI_ENABLED: 'true', LOCAL_BASE_URL: 'http://local.example' },
+        secretsDir: noSecrets,
+      }),
+    );
+    expect(found).toEqual([]);
+
+    const missing = problems(() =>
+      loadConfig({
+        service: 'worker',
+        env: { ...workerEnv, LOCAL_AI_ENABLED: 'true' },
+        secretsDir: noSecrets,
+      }),
+    );
+    expect(missing).toContain('LOCAL_BASE_URL: required when LOCAL_AI_ENABLED is true');
+  });
+
+  it('reports invalid provider pricing by key without echoing the value', () => {
+    const found = problems(() =>
+      loadConfig({
+        service: 'worker',
+        env: { ...workerEnv, OPENAI_INPUT_PRICE_PER_MILLION: '-private-price-value' },
+        secretsDir: noSecrets,
+      }),
+    ).join('\n');
+    expect(found).toContain('OPENAI_INPUT_PRICE_PER_MILLION');
+    expect(found).not.toContain('-private-price-value');
+  });
+
+  it('reads worker provider secrets from mounted files in production', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'ts-worker-secrets-'));
+    writeFileSync(path.join(dir, 'DATABASE_URL'), 'postgres://app:real-password@db/tradesoft\n');
+    writeFileSync(path.join(dir, 'SMTP_PASSWORD'), 'smtp-file-password\n');
+    writeFileSync(path.join(dir, 'OPENAI_API_KEY'), 'openai-file-secret\n');
+    const { secrets } = loadConfig({
+      service: 'worker',
+      env: {
+        ...workerEnv,
+        NODE_ENV: 'production',
+        DATABASE_URL: undefined,
+        SMTP_PASSWORD: undefined,
+        OPENAI_API_KEY: 'openai-env-secret',
+      },
+      secretsDir: dir,
+    });
+    expect(secrets.OPENAI_API_KEY?.reveal()).toBe('openai-file-secret');
+  });
+
+  it('rejects production provider keys from the environment without echoing them', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'ts-worker-secrets-'));
+    writeFileSync(path.join(dir, 'DATABASE_URL'), 'postgres://app:real-password@db/tradesoft\n');
+    writeFileSync(path.join(dir, 'SMTP_PASSWORD'), 'smtp-file-password\n');
+    const found = problems(() =>
+      loadConfig({
+        service: 'worker',
+        env: {
+          ...workerEnv,
+          NODE_ENV: 'production',
+          DATABASE_URL: undefined,
+          SMTP_PASSWORD: undefined,
+          OPENAI_API_KEY: 'openai-env-secret',
+        },
+        secretsDir: dir,
+      }),
+    ).join('\n');
+    expect(found).toContain('OPENAI_API_KEY: secrets are read from');
+    expect(found).not.toContain('openai-env-secret');
   });
 });

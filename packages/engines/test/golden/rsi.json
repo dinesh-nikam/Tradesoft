@@ -1,0 +1,19 @@
+{
+  "period": 3,
+  "standard": {
+    "closes": [10, 11, 12, 11, 12, 13],
+    "expected": [null, null, null, "66.666667", "77.777778", "85.185185"]
+  },
+  "flat": {
+    "closes": [10, 10, 10, 10, 10],
+    "expected": [null, null, null, "50.000000", "50.000000"]
+  },
+  "monotonicUp": {
+    "closes": [10, 11, 12, 13, 14],
+    "expected": [null, null, null, "100.000000", "100.000000"]
+  },
+  "monotonicDown": {
+    "closes": [14, 13, 12, 11, 10],
+    "expected": [null, null, null, "0.000000", "0.000000"]
+  }
+}

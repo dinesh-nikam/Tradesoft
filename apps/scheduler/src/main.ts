@@ -1,10 +1,7 @@
 import pg from 'pg';
 import { exitOnConfigError, loadConfig, type LoadedConfig } from '@tradesoft/config';
-import { scheduleDue, tryAcquireSchedulerLock, type JobRegistry } from '@tradesoft/db';
+import { coreJobRegistry, scheduleDue, tryAcquireSchedulerLock, type JobRegistry } from '@tradesoft/db';
 import { createLogger } from '@tradesoft/observability';
-
-// Definitions of scheduled job types are registered by the phases that own them (03 §5.3).
-const registry: JobRegistry = new Map();
 
 let loaded: LoadedConfig;
 try {
@@ -13,6 +10,9 @@ try {
   exitOnConfigError(error);
 }
 const { config, secrets } = loaded;
+// 03 §5.3: the scheduler resolves every schedule against the same catalogue the worker executes, so a
+// seeded or operator-created schedule is never reported as an unknown job type.
+const registry: JobRegistry = coreJobRegistry({ importRoot: config.IMPORT_ROOT });
 const log = createLogger({ service: 'scheduler', buildSha: config.BUILD_SHA, level: config.LOG_LEVEL });
 const client = new pg.Client({ connectionString: secrets.DATABASE_URL!.reveal() });
 await client.connect();
@@ -31,7 +31,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   });
 }
 
-log.info({ tickMs: config.SCHEDULER_TICK_MS }, 'scheduler started');
+log.info({ tickMs: config.SCHEDULER_TICK_MS, jobTypes: registry.size }, 'scheduler started');
 while (!stopping) {
   try {
     const { enqueued, unknownTypes } = await scheduleDue(client, registry);

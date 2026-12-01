@@ -1,0 +1,148 @@
+{
+  "runs": [
+    {
+      "eval_id": "eval_1795870245457",
+      "timestamp": "2026-11-28T12:50:45.457Z",
+      "task_id": "sub_anomaly-backend-author_1795870003714",
+      "verdict": "FAIL",
+      "total_score": 67,
+      "max_score": 100,
+      "passed": false,
+      "breakdown": {
+        "execution_integrity": "25/25",
+        "criteria_coverage": "4/25 (matched: anomaly, tests, config, vitest, prettier)",
+        "surface_reality": "18/25",
+        "verification_depth": "20/25"
+      },
+      "critical_issues": [],
+      "summary": "Task 'sub_anomaly-backend-author_1795870003714' FAILED rubric gate with score 67/100. Required: exercise surface without errors and match criteria.",
+      "feedback": "Rerun test or command to produce explicit success output matching task criteria."
+    },
+    {
+      "eval_id": "eval_1795870256420",
+      "timestamp": "2026-11-28T12:50:56.420Z",
+      "task_id": "sub_anomaly-backend-author_1795870003714",
+      "verdict": "PASS",
+      "total_score": 81,
+      "max_score": 100,
+      "passed": true,
+      "breakdown": {
+        "execution_integrity": "25/25",
+        "criteria_coverage": "11/25 (matched: domain, fallback, equal, zero, summary, items, summary, items, anomalies, trade, read, permission, user, test, config, payload, vitest, command, command, prettier, check)",
+        "surface_reality": "25/25",
+        "verification_depth": "20/25"
+      },
+      "critical_issues": [],
+      "summary": "Task 'sub_anomaly-backend-author_1795870003714' PASSED rubric gate with score 81/100. Verification is concrete and validated.",
+      "feedback": "Acceptance rubric satisfied. Ready to advance to completed."
+    },
+    {
+      "eval_id": "eval_1796100603696",
+      "timestamp": "2026-12-01T04:50:03.696Z",
+      "task_id": "tools-executor",
+      "verdict": "PASS",
+      "total_score": 73,
+      "max_score": 100,
+      "passed": true,
+      "breakdown": {
+        "execution_integrity": "25/25",
+        "criteria_coverage": "10/25 (matched: tools, rate, replay, typecheck, worker, tests)",
+        "surface_reality": "18/25",
+        "verification_depth": "20/25"
+      },
+      "critical_issues": [],
+      "summary": "Task 'tools-executor' PASSED rubric gate with score 73/100. Verification is concrete and validated.",
+      "feedback": "Acceptance rubric satisfied. Ready to advance to completed."
+    },
+    {
+      "eval_id": "eval_1796100603698",
+      "timestamp": "2026-12-01T04:50:03.698Z",
+      "task_id": "deterministic-handlers",
+      "verdict": "PASS",
+      "total_score": 85,
+      "max_score": 100,
+      "passed": true,
+      "breakdown": {
+        "execution_integrity": "25/25",
+        "criteria_coverage": "22/25 (matched: deterministic, handlers, market_research, data_quality, backtesting_validation, facts, findings, confidence, limitations, stored, data, provider, tests)",
+        "surface_reality": "18/25",
+        "verification_depth": "20/25"
+      },
+      "critical_issues": [],
+      "summary": "Task 'deterministic-handlers' PASSED rubric gate with score 85/100. Verification is concrete and validated.",
+      "feedback": "Acceptance rubric satisfied. Ready to advance to completed."
+    },
+    {
+      "eval_id": "eval_1796100603700",
+      "timestamp": "2026-12-01T04:50:03.700Z",
+      "task_id": "worker-wiring",
+      "verdict": "PASS",
+      "total_score": 74,
+      "max_score": 100,
+      "passed": true,
+      "breakdown": {
+        "execution_integrity": "25/25",
+        "criteria_coverage": "19/25 (matched: agent, execute, provider, registry, executor, deterministic, handlers, worker, runtime, emits, same, type, workflow, execution)",
+        "surface_reality": "10/25",
+        "verification_depth": "20/25"
+      },
+      "critical_issues": [],
+      "summary": "Task 'worker-wiring' PASSED rubric gate with score 74/100. Verification is concrete and validated.",
+      "feedback": "Acceptance rubric satisfied. Ready to advance to completed."
+    },
+    {
+      "eval_id": "eval_1796100603701",
+      "timestamp": "2026-12-01T04:50:03.701Z",
+      "task_id": "tests",
+      "verdict": "PASS",
+      "total_score": 88,
+      "max_score": 100,
+      "passed": true,
+      "breakdown": {
+        "execution_integrity": "25/25",
+        "criteria_coverage": "18/25 (matched: worker, tool, handler, tests, static, unit, contract)",
+        "surface_reality": "25/25",
+        "verification_depth": "20/25"
+      },
+      "critical_issues": [],
+      "summary": "Task 'tests' PASSED rubric gate with score 88/100. Verification is concrete and validated.",
+      "feedback": "Acceptance rubric satisfied. Ready to advance to completed."
+    },
+    {
+      "eval_id": "eval_1796100603702",
+      "timestamp": "2026-12-01T04:50:03.702Z",
+      "task_id": "integration",
+      "verdict": "PASS",
+      "total_score": 79,
+      "max_score": 100,
+      "passed": true,
+      "breakdown": {
+        "execution_integrity": "25/25",
+        "criteria_coverage": "16/25 (matched: agent, database, integration, real, postgresql)",
+        "surface_reality": "18/25",
+        "verification_depth": "20/25"
+      },
+      "critical_issues": [],
+      "summary": "Task 'integration' PASSED rubric gate with score 79/100. Verification is concrete and validated.",
+      "feedback": "Acceptance rubric satisfied. Ready to advance to completed."
+    },
+    {
+      "eval_id": "eval_1796100603703",
+      "timestamp": "2026-12-01T04:50:03.703Z",
+      "task_id": "web-docs",
+      "verdict": "PASS",
+      "total_score": 84,
+      "max_score": 100,
+      "passed": true,
+      "breakdown": {
+        "execution_integrity": "25/25",
+        "criteria_coverage": "21/25 (matched: agent, dashboard, routes, page, agent, tests, architecture, docs, match, implementation)",
+        "surface_reality": "18/25",
+        "verification_depth": "20/25"
+      },
+      "critical_issues": [],
+      "summary": "Task 'web-docs' PASSED rubric gate with score 84/100. Verification is concrete and validated.",
+      "feedback": "Acceptance rubric satisfied. Ready to advance to completed."
+    }
+  ]
+}

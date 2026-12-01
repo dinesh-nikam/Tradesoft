@@ -10,6 +10,7 @@ import {
   createOneTimeToken,
   disableMfa,
   enqueue,
+  isCoreJobType,
   recordAudit,
   revokeFamily,
   revokeUserSessions,
@@ -417,6 +418,86 @@ export function registerAdminRoutes(app: FastifyInstance, deps: ApiDeps): void {
     );
     return page(rows);
   });
+
+  app.post(
+    '/api/v1/admin/job-schedules',
+    { config: { permission: 'settings:write' } },
+    async (req, reply) => {
+      const body = z
+        .object({
+          code: z.string().regex(/^[a-z][a-z0-9_.]{2,80}$/),
+          jobType: z.string().min(3).max(120),
+          queue: z.enum(['default', 'ingestion', 'analytics', 'maintenance']).optional(),
+          cron: z.string().min(9).max(100),
+          timezone: z.string().min(1).max(64).optional(),
+          payload: z.record(z.string(), z.unknown()).optional(),
+          isEnabled: z.boolean().optional(),
+        })
+        .strict()
+        .parse(req.body);
+
+      // A schedule may only name a job type a worker can claim (03 §5.3); otherwise every tick merely logs
+      // it as unknown and the operator sees a schedule that never fires.
+      if (!isCoreJobType(body.jobType)) {
+        throw new ApiError('VALIDATION_FAILED', 'No job definition is registered for this job type', {
+          errors: [
+            {
+              path: '/jobType',
+              code: 'VALIDATION_FAILED',
+              message: `${body.jobType} is not a registered job type`,
+            },
+          ],
+        });
+      }
+
+      const timezone = body.timezone ?? 'Asia/Kolkata';
+      try {
+        new Cron(body.cron, { timezone, paused: true });
+      } catch {
+        throw new ApiError('VALIDATION_FAILED', 'The cron expression or time zone is not valid', {
+          errors: [{ path: '/cron', code: 'VALIDATION_FAILED', message: 'Not a valid cron expression' }],
+        });
+      }
+
+      return inTx(pool, async (c) => {
+        let created: Record<string, unknown> | undefined;
+        try {
+          const { rows } = await c.query<Record<string, unknown>>(
+            `insert into ops.job_schedule (code, job_type, queue, cron, timezone, payload, is_enabled, next_run_at)
+           values ($1, $2, $3, $4, $5, $6::jsonb, $7, null)
+           returning id::text as id, code, job_type as "jobType", queue, cron, timezone, is_enabled as "isEnabled",
+                     next_run_at as "nextRunAt", last_enqueued_at as "lastEnqueuedAt"`,
+            [
+              body.code,
+              body.jobType,
+              body.queue ?? 'default',
+              body.cron,
+              timezone,
+              JSON.stringify(body.payload ?? {}),
+              body.isEnabled ?? true,
+            ],
+          );
+          created = rows[0]!;
+        } catch (error) {
+          if ((error as { code?: string }).code === '23505')
+            throw new ApiError('JOB_SCHEDULE_EXISTS', 'A schedule with this code already exists');
+          throw error;
+        }
+        await recordAudit(c, {
+          ...actor(req),
+          action: 'job_schedule.created',
+          entityType: 'job_schedule',
+          entityId: String(created['id']),
+          after: created,
+        });
+        // next_run_at stays null; the scheduler fills the first window on its next tick (03 §6).
+        return reply
+          .code(201)
+          .header('location', `/api/v1/admin/job-schedules/${String(created['id'])}`)
+          .send(created);
+      });
+    },
+  );
 
   app.patch('/api/v1/admin/job-schedules/:id', { config: { permission: 'settings:write' } }, async (req) => {
     const { id } = idParam.parse(req.params);

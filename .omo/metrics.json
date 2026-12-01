@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "tasks_tracked": [
+    {
+      "task_id": "run-tradesoft",
+      "timestamp": "2026-12-01T06:32:20.063Z",
+      "duration_ms": 0,
+      "attempts": 1,
+      "score": 0,
+      "passed": true,
+      "miss_reasons": []
+    }
+  ],
+  "failure_patterns": {},
+  "lessons_learned": []
+}

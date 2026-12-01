@@ -1,0 +1,28 @@
+# TradeSoft — isolated PostgreSQL 16 for integration tests (K-1)
+# Usage (Docker available):
+#   docker compose -f docker-compose.test.yml --profile test up -d
+#   TEST_DATABASE_URL=postgres://tradesoft_app:change-me@localhost:5433/tradesoft_test pnpm test:integration:local
+#   docker compose -f docker-compose.test.yml --profile test down
+#
+# Without Docker: install PostgreSQL 16 locally, create the tradesoft_app role
+# and a tradesoft_test database, then set TEST_DATABASE_URL and run the script.
+
+services:
+  postgres:
+    image: postgres:16
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: tradesoft_migrator
+      POSTGRES_PASSWORD: change-me
+      POSTGRES_DB: tradesoft_test
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - ./infra/postgres/roles.sql:/docker-entrypoint-initdb.d/01-roles.sql:ro
+    # Zero persistent volume leakage: anonymous volume, removed on `down -v`
+    tmpfs:
+      - /var/lib/postgresql/data

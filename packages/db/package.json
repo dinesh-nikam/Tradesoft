@@ -8,8 +8,11 @@
   "dependencies": {
     "pg": "8.23.1",
     "croner": "11.0.0",
+    "decimal.js": "10.6.0",
     "@tradesoft/observability": "workspace:*",
-    "@tradesoft/domain": "workspace:*"
+    "@tradesoft/domain": "workspace:*",
+    "@tradesoft/engines": "workspace:*",
+    "@tradesoft/contracts": "workspace:*"
   },
   "devDependencies": {
     "@tradesoft/testing": "workspace:*",

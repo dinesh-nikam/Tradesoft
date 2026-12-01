@@ -1,0 +1,19 @@
+{
+  "period": 3,
+  "standard": {
+    "closes": [10, 11, 12, 13, 14],
+    "expected": [null, null, "11.000000", "12.000000", "13.000000"]
+  },
+  "flat": {
+    "closes": [10, 10, 10, 10, 10],
+    "expected": [null, null, "10.000000", "10.000000", "10.000000"]
+  },
+  "monotonic": {
+    "closes": [1, 2, 3, 4, 5],
+    "expected": [null, null, "2.000000", "3.000000", "4.000000"]
+  },
+  "gap": {
+    "closes": [10, 11, null, 12, 13, 14],
+    "expected": [null, null, null, null, null, "13.000000"]
+  }
+}

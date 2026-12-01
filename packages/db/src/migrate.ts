@@ -52,6 +52,9 @@ export function loadMigrations(dir: string = MIGRATIONS_DIR): Migration[] {
     });
 }
 
+/** Highest migration version present in the repo; used to detect a stale deployment. */
+export const HEAD_MIGRATION_VERSION = Math.max(0, ...loadMigrations().map((m) => m.version));
+
 /**
  * Applies pending migrations in order under an advisory lock (02 §8). Refuses to run when an applied file
  * changed or disappeared, or when a pending file is numbered below the newest applied one.

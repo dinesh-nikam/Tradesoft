@@ -3,7 +3,10 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": []
+    "types": [],
+    "paths": {
+      "@tradesoft/contracts": ["../../packages/contracts/src/index.ts"]
+    }
   },
   "include": ["src", "test", "vite.config.ts"]
 }

@@ -2,7 +2,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
-import { decimalString, isoDate } from '@tradesoft/contracts';
+import { decimalString, isoDate, dynamicGroupRule } from '@tradesoft/contracts';
 import { instrumentMachine, transition, type InstrumentEvent } from '@tradesoft/domain';
 import {
   addIndexMember,
@@ -83,6 +83,7 @@ const CALENDAR_DAY = `calendar_date::text as "sessionDate", is_trading_day as "i
 const SECTOR = `id::text as id, code, name, parent_id::text as "parentId", kind, is_active as "isActive",
   updated_at as "updatedAt"`;
 const GROUP = `g.id::text as id, g.code, g.name, g.group_type as "groupType", g.is_dynamic as "isDynamic",
+  g.dynamic_rule as "dynamicRule",
   g.owner_user_id::text as "ownerUserId", g.is_shared as "isShared", g.is_system as "isSystem", g.description,
   g.updated_at as "updatedAt"`;
 const ACTION = `a.id::text as id, a.instrument_id::text as "instrumentId", i.symbol, a.action_type as "actionType",
@@ -821,6 +822,8 @@ export function registerReferenceRoutes(app: FastifyInstance, deps: ApiDeps): vo
     ownerUserId: string | null;
     isSystem: boolean;
     isShared: boolean;
+    isDynamic?: boolean;
+    dynamicRule?: unknown;
   }
   const principalUser = (req: FastifyRequest) =>
     req.principal?.kind === 'user' ? req.principal.userId : null;
@@ -869,11 +872,24 @@ export function registerReferenceRoutes(app: FastifyInstance, deps: ApiDeps): vo
         description: z.string().trim().max(500).default(''),
         isShared: z.boolean().default(false),
         isDynamic: z.boolean().default(false),
+        dynamicRule: z.record(z.string(), z.unknown()).optional(),
       })
       .strict()
       .parse(req.body);
-    // shortcut: dynamic rules need the Phase 10 rule compiler; until then only static groups are created.
-    if (body.isDynamic) throw new ApiError('GROUP_DYNAMIC_RULE_INVALID', 'Dynamic groups arrive in Phase 10');
+
+    if (body.isDynamic) {
+      if (!body.dynamicRule) {
+        throw new ApiError('GROUP_DYNAMIC_RULE_INVALID', 'Dynamic groups must supply dynamicRule');
+      }
+      const parsedRule = dynamicGroupRule.safeParse(body.dynamicRule);
+      if (!parsedRule.success) {
+        throw new ApiError(
+          'GROUP_DYNAMIC_RULE_INVALID',
+          `The dynamic rule does not compile: ${parsedRule.error.message}`,
+        );
+      }
+    }
+
     if (body.isShared && !canShare(req)) throw new ApiError('AUTHZ_FORBIDDEN', 'Sharing needs group:share');
     const owner = userOf(req);
     const created = await inTx(pool, async (c) => {
@@ -881,9 +897,18 @@ export function registerReferenceRoutes(app: FastifyInstance, deps: ApiDeps): vo
       try {
         row = await one<Group>(
           c,
-          `insert into ref.market_group as g (code, name, group_type, description, is_shared, owner_user_id)
-           values ($1, $2, $3, $4, $5, $6) returning ${GROUP}`,
-          [body.code, body.name, body.groupType, body.description, body.isShared, owner],
+          `insert into ref.market_group as g (code, name, group_type, description, is_shared, is_dynamic, dynamic_rule, owner_user_id)
+           values ($1, $2, $3, $4, $5, $6, $7, $8) returning ${GROUP}`,
+          [
+            body.code,
+            body.name,
+            body.groupType,
+            body.description,
+            body.isShared,
+            body.isDynamic,
+            body.dynamicRule ? JSON.stringify(body.dynamicRule) : null,
+            owner,
+          ],
         );
       } catch (e) {
         if (isUnique(e, 'uq_market_group_code'))
@@ -912,14 +937,37 @@ export function registerReferenceRoutes(app: FastifyInstance, deps: ApiDeps): vo
         name: z.string().trim().min(1).max(120).optional(),
         description: z.string().trim().max(500).optional(),
         isShared: z.boolean().optional(),
+        dynamicRule: z.record(z.string(), z.unknown()).optional(),
       })
       .strict()
       .parse(req.body);
+
+    if (body.dynamicRule) {
+      const parsedRule = dynamicGroupRule.safeParse(body.dynamicRule);
+      if (!parsedRule.success) {
+        throw new ApiError(
+          'GROUP_DYNAMIC_RULE_INVALID',
+          `The dynamic rule does not compile: ${parsedRule.error.message}`,
+        );
+      }
+    }
+
     return inTx(pool, async (c) => {
       const before = await editableGroup(c, req, id);
       if (body.isShared !== undefined && body.isShared !== before.isShared && !canShare(req))
         throw new ApiError('AUTHZ_FORBIDDEN', 'Sharing needs group:share');
-      const set = setClause(body, { name: 'name', description: 'description', isShared: 'is_shared' });
+      const updatePayload: Record<string, unknown> = {
+        name: body.name,
+        description: body.description,
+        isShared: body.isShared,
+        dynamicRule: body.dynamicRule ? JSON.stringify(body.dynamicRule) : undefined,
+      };
+      const set = setClause(updatePayload, {
+        name: 'name',
+        description: 'description',
+        isShared: 'is_shared',
+        dynamicRule: 'dynamic_rule',
+      });
       if (set.values.length > 0)
         await c.query(`update ref.market_group set ${set.sql}, updated_at = now() where id = $1`, [
           id,

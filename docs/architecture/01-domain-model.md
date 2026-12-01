@@ -49,7 +49,7 @@ application (time-ordered for index locality); append-only event tables use `big
 | `ImportBatch` | One ingestion attempt | `id` + optional `idempotency_key` (unique) | Carries the lifecycle state; terminal states are immutable |
 | `IngestionReject` | Quarantined row | `id` | Stores the raw row verbatim; never deleted before 90 days |
 | `MarketBar` | Canonical OHLCV | (`instrument_id`,`timeframe`,`bucket_start`) | Raw as-traded prices; `revision` monotonically increases; `is_partial` marks truncated session buckets |
-| `MarketBarHistory` | Superseded bar values | `id` | Written by trigger on revision change; supports "what did we believe on date X" |
+| `MarketBarHistory` | Superseded bar values | `id` | Written by trigger on revision change; stores full bar snapshot including delivery and open interest; supports "what did we believe on date X" |
 | `BarQualityIssue` | Detected defect | `id` | `severity` ∈ `INFO`,`WARN`,`ERROR`; `resolved_at` set by correction or dismissal (dismissal audited) |
 | `BarAdjustmentFactor` | Per-ex-date adjustment factor | (`instrument_id`,`session_date`) | One row per ex-date combining that date's split and bonus actions (`source_action_ids`); `factor > 0`; a bar's adjusted price = raw × the product of factors whose `session_date` is after the bar's session (`04` §7.2, `05` §12.2.1) |
 | `InstrumentDailySnapshot` | Latest daily state per instrument | (`instrument_id`,`session_date`) | Written by the daily pipeline; the read model for dashboard and 52-week statistics |
@@ -60,11 +60,11 @@ application (time-ordered for index locality); append-only event tables use `big
 | Entity | Purpose | Identity | Key rules |
 |---|---|---|---|
 | `IndicatorValue` | Canonical indicator series | (`instrument_id`,`timeframe`,`bucket_start`,`indicator_code`,`params_hash`) | `value` nullable when the indicator is undefined for that index (warm-up); `params_hash` versions parameter changes |
-| `IndicatorSnapshot` | Latest-dated wide row per instrument/timeframe | (`instrument_id`,`timeframe`) | Denormalised for scanner SQL; carries the primary indicator set plus `prev_*` mirrors for cross conditions |
+| `IndicatorSnapshot` | Latest-dated wide row per instrument/timeframe | (`instrument_id`,`timeframe`) | Denormalised for scanner SQL; carries native OHLC, volume SMAs (5, 10, 20, 50), plus `prev_*` mirrors for zero-join cross conditions |
 | `RenkoBrickSet` | A Renko configuration instance | (`instrument_id`,`source_timeframe`,`brick_pct`,`reversal_bricks`,`price_source`) | Deterministic; `revision` increments on recompute; `anchor_price` fixed at first source bar |
 | `RenkoBrick` | One brick | (`brick_set_id`,`seq`) | `seq` is dense and monotonic; multiple bricks may share one `source_bucket_start` |
 | `BreadthSnapshot` | Group breadth | (`group_id`,`timeframe`,`brick_pct`,`session_date`) | Stores counts and the derived percentage; `sma5_positive_pct` materialised, not computed on read |
-| `RsSnapshot` | One RS matrix run | `id` | Records `base_instrument_id`, `window_days`, `as_of_date`, `methodology_version` |
+| `RsSnapshot` | One RS matrix run | `id` | Records `base_instrument_id`, `window_days`, `as_of_date`, `methodology_version`, `price_mode` |
 | `RsValue` | One cell | (`snapshot_id`,`instrument_id`) | `ratio`, `score`, `rank`, `percentile`, `rs_line_slope` |
 | `AnalyticsWatermark` | Freshness guarantee | (`instrument_id`,`timeframe`,`dataset`,`params_hash`) | `computed_through` makes staleness visible and resumable |
 
