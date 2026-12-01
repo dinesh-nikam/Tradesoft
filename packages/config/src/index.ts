@@ -160,6 +160,12 @@ export interface LoadOptions {
   env?: Readonly<Record<string, string | undefined>>;
   /** Directory of mounted secret files (07 §3.1). */
   secretsDir?: string;
+  /**
+   * Replaces PUBLIC_ORIGIN after parsing, without re-validating it: the
+   * Composer service input supplies the origin as a platform variable whose
+   * boot-time value may be a placeholder (apps/api/service.mjs).
+   */
+  publicOrigin?: string;
 }
 
 export function loadConfig(options: LoadOptions): LoadedConfig {
@@ -189,6 +195,7 @@ export function loadConfig(options: LoadOptions): LoadedConfig {
     ...(parsedProviders?.success ? parsedProviders.data : providerDefaults),
     DATABASE_POOL_MAX: parsed.data?.DATABASE_POOL_MAX ?? POOL_DEFAULT[service],
   } as Config;
+  if (options.publicOrigin !== undefined) config.PUBLIC_ORIGIN = options.publicOrigin;
   if (service === 'worker' && config.LOCAL_AI_ENABLED && !config.LOCAL_BASE_URL) {
     problems.push('LOCAL_BASE_URL: required when LOCAL_AI_ENABLED is true');
   }

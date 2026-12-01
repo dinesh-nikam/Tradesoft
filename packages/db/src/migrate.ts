@@ -1,10 +1,17 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ClientBase } from 'pg';
 
-export const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations', import.meta.url));
+// The build output ships the migrations beside the entry (apps/api/service.mjs's
+// dist tree); running from the source tree reads them from the repository.
+const bundledMigrations = new URL('./migrations', import.meta.url);
+const repoMigrations = new URL('../migrations', import.meta.url);
+
+export const MIGRATIONS_DIR = fileURLToPath(
+  existsSync(fileURLToPath(bundledMigrations)) ? bundledMigrations : repoMigrations,
+);
 
 const FILE_NAME = /^(\d{4})_([a-z0-9_]+)\.sql$/;
 const NO_TRANSACTION = '-- migrate:no-transaction';
