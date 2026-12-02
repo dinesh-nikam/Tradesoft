@@ -164,8 +164,6 @@ async function issueSession(
   };
 }
 
-// Retained for the MFA re-enable path; login currently issues sessions directly.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 async function createChallenge(db: Db, userId: string, client: ClientInfo, nowMs: number) {
   const expiresAt = new Date(nowMs + 5 * 60_000);
   const { rows } = await db.query<{ id: string }>(
@@ -243,8 +241,15 @@ export async function login(
               password_hash = coalesce($2, password_hash), last_login_at = $3 where id = $1`,
       [user.id, needsRehash(user.password_hash) ? await hashPassword(input.password) : null, new Date(nowMs)],
     );
-    // MFA disabled for now: issue session directly without 6-digit code.
-    // const { roles } = await rolesAndPerms(db, user.id);
+    if (user.totp_enrolled_at)
+      return { kind: 'MFA_REQUIRED', ...(await createChallenge(db, user.id, client, nowMs)) } as const;
+    const { roles } = await rolesAndPerms(db, user.id);
+    if (user.mfa_required || roles.includes('ADMIN')) {
+      return {
+        kind: 'MFA_ENROLMENT_REQUIRED',
+        ...(await createChallenge(db, user.id, client, nowMs)),
+      } as const;
+    }
     const session = await issueSession(db, user, client, deps);
     await recordSecurityEvent(db, {
       ...security,

@@ -52,6 +52,12 @@ describe('Phase 13: Dashboard Read Model & Exit Criteria (08 §4 Phase 13)', () 
            returning id::text`,
         );
         exchangeId = exRows[0]!.id;
+        // market_bar rejects bars on dates that are not trading days of their exchange.
+        await c.query(
+          `insert into ref.trading_calendar (exchange_id, calendar_date, is_trading_day, session_open_at, session_close_at)
+           values ($1, $2::date, true, ($2 || 'T09:15:00+05:30')::timestamptz, ($2 || 'T15:30:00+05:30')::timestamptz)`,
+          [exchangeId, sessionDate],
+        );
 
         // 2. Create Sector
         const { rows: secRows } = await c.query<{ id: string }>(
@@ -110,8 +116,8 @@ describe('Phase 13: Dashboard Read Model & Exit Criteria (08 §4 Phase 13)', () 
           // Insert daily snapshot
           await c.query(
             `insert into md.instrument_daily_snapshot (
-               instrument_id, session_date, close, prev_close, change_pct, volume, turnover, computed_at
-             ) values ($1, $2::date, $3, 100.00, $4, $5, $5 * $3, now())`,
+               instrument_id, session_date, open, high, low, close, prev_close, change_pct, volume, turnover, computed_at
+             ) values ($1, $2::date, $3, $3, $3, $3, 100.00, $4, $5, $5::bigint * $3::numeric, now())`,
             [eqId, sessionDate, eq.close, eq.changePct, eq.volume],
           );
         }
@@ -119,8 +125,8 @@ describe('Phase 13: Dashboard Read Model & Exit Criteria (08 §4 Phase 13)', () 
         // Insert benchmark daily snapshot
         await c.query(
           `insert into md.instrument_daily_snapshot (
-             instrument_id, session_date, close, prev_close, change_pct, volume, turnover, computed_at
-           ) values ($1, $2::date, 22500.00, 22400.00, 0.4464, 5000000, 100000000, now())`,
+             instrument_id, session_date, open, high, low, close, prev_close, change_pct, volume, turnover, computed_at
+           ) values ($1, $2::date, 22500.00, 22500.00, 22500.00, 22500.00, 22400.00, 0.4464, 5000000, 100000000, now())`,
           [benchmarkId, sessionDate],
         );
 
@@ -128,7 +134,7 @@ describe('Phase 13: Dashboard Read Model & Exit Criteria (08 §4 Phase 13)', () 
         await c.query(
           `insert into md.market_bar (
              instrument_id, timeframe, bucket_start, session_date, open, high, low, close, volume, turnover, quality_status, is_partial
-           ) values ($1, '1D', ($2 || 'T09:15:00+05:30')::timestamptz, $2::date, 22400, 22550, 22380, 22500, 5000000, 100000000, 'ACCEPTED', false)`,
+           ) values ($1, '1D', ($2 || 'T09:15:00+05:30')::timestamptz, $2::date, 22400, 22550, 22380, 22500, 5000000, 100000000, 'VALIDATED', false)`,
           [benchmarkId, sessionDate],
         );
       }, 180_000);

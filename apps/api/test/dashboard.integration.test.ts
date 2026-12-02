@@ -81,6 +81,12 @@ describe.skipIf(!adminUrl)(
          returning id::text`,
       );
       exchangeId = exRows[0]!.id;
+      // market_bar rejects bars on dates that are not trading days of their exchange.
+      await pool.query(
+        `insert into ref.trading_calendar (exchange_id, calendar_date, is_trading_day, session_open_at, session_close_at)
+         values ($1, $2::date, true, ($2 || 'T09:15:00+05:30')::timestamptz, ($2 || 'T15:30:00+05:30')::timestamptz)`,
+        [exchangeId, sessionDate],
+      );
 
       // Seed App User
       const { rows: uRows } = await pool.query<{ id: string }>(
@@ -111,10 +117,10 @@ describe.skipIf(!adminUrl)(
       // Seed Daily Snapshots
       await pool.query(
         `insert into md.instrument_daily_snapshot (
-           instrument_id, session_date, close, prev_close, change_pct, volume, turnover, computed_at
+           instrument_id, session_date, open, high, low, close, prev_close, change_pct, volume, turnover, computed_at
          ) values
-           ($1, $3::date, 22500, 22400, 0.4464, 1000000, 10000000, now()),
-           ($2, $3::date, 1500, 1450, 3.4483, 2000000, 3000000, now())`,
+           ($1, $3::date, 22500, 22500, 22500, 22500, 22400, 0.4464, 1000000, 10000000, now()),
+           ($2, $3::date, 1500, 1500, 1500, 1500, 1450, 3.4483, 2000000, 3000000, now())`,
         [benchmarkId, eqId, sessionDate],
       );
 
@@ -123,7 +129,7 @@ describe.skipIf(!adminUrl)(
         `insert into md.market_bar (
            instrument_id, timeframe, bucket_start, session_date, open, high, low, close, volume, turnover, quality_status, is_partial
          ) values
-           ($1, '1D', ($2 || 'T09:15:00+05:30')::timestamptz, $2::date, 22400, 22550, 22380, 22500, 1000000, 10000000, 'ACCEPTED', false)`,
+           ($1, '1D', ($2 || 'T09:15:00+05:30')::timestamptz, $2::date, 22400, 22550, 22380, 22500, 1000000, 10000000, 'VALIDATED', false)`,
         [benchmarkId, sessionDate],
       );
     }, 180_000);

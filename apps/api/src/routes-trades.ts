@@ -30,6 +30,17 @@ import {
 } from '@tradesoft/db';
 import { ApiError, withClient, type ApiDeps } from './platform.ts';
 
+// A token whose user was deleted, or an unknown trade/batch id, fails a foreign key: that is a 404, not a fault.
+async function notFoundOnMissingRef<T>(what: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    if ((err as { code?: string }).code === '23503')
+      throw new ApiError('RESOURCE_NOT_FOUND', `${what} not found`);
+    throw err;
+  }
+}
+
 function principalUserId(req: FastifyRequest): string {
   if (req.principal?.kind !== 'user') {
     throw new ApiError('AUTHZ_FORBIDDEN', 'Only a user session can access trade audit');
@@ -77,10 +88,9 @@ export function registerTradeRoutes(app: FastifyInstance, deps: ApiDeps): void {
   app.post('/api/v1/trades/audit', { config: { permission: 'trade:write' } }, async (req: FastifyRequest) => {
     const userId = principalUserId(req);
     const { batchId } = auditQuerySchema.parse(req.body ?? {});
-    return withClient(deps.pool, async (c) => {
-      const res = await runEdgeAudit(c, userId, batchId);
-      return res;
-    });
+    return notFoundOnMissingRef('User or import batch', () =>
+      withClient(deps.pool, async (c) => runEdgeAudit(c, userId, batchId)),
+    );
   });
 
   // ------------------------------------------------------------- GET /api/v1/trades/audit/latest
@@ -206,9 +216,11 @@ export function registerTradeRoutes(app: FastifyInstance, deps: ApiDeps): void {
   app.post('/api/v1/journal', { config: { permission: 'journal:write' } }, async (req: FastifyRequest) => {
     const userId = principalUserId(req);
     const body = z.record(z.string(), z.unknown()).parse(req.body ?? {});
-    return withClient(deps.pool, async (c) => {
-      return createJournalEntry(c, userId, body as Record<string, unknown> as never);
-    });
+    return notFoundOnMissingRef('User or completed trade', () =>
+      withClient(deps.pool, async (c) =>
+        createJournalEntry(c, userId, body as Record<string, unknown> as never),
+      ),
+    );
   });
 
   // ------------------------------------------------------------- GET /api/v1/journal

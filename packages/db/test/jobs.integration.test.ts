@@ -66,10 +66,11 @@ describe.skipIf(!adminUrl)('job runtime', () => {
         [id],
       )
     ).rows;
-  const waitForStatus = async (id: string, statuses: readonly string[]) => {
+  // minAttempts: a freshly enqueued job is already QUEUED, so waiting for a retry needs the attempt count too.
+  const waitForStatus = async (id: string, statuses: readonly string[], minAttempts = 0) => {
     for (let i = 0; i < 200; i++) {
       const current = await job(id);
-      if (statuses.includes(current.status)) return current;
+      if (statuses.includes(current.status) && current.attempts >= minAttempts) return current;
       await sleep(25);
     }
     return job(id);
@@ -330,7 +331,7 @@ describe.skipIf(!adminUrl)('job runtime', () => {
       pollMs: 10,
     });
     try {
-      const first = await waitForStatus(id, ['QUEUED', 'DEAD_LETTER']);
+      const first = await waitForStatus(id, ['QUEUED', 'DEAD_LETTER'], 1);
       expect(first).toMatchObject({ status: 'QUEUED', attempts: 1 });
       expect(
         (

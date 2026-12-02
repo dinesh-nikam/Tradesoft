@@ -102,6 +102,20 @@ principal's cached role set.
 | `settings:read` / `settings:write` | Runtime configuration |
 | `dataquality:read` | Data-quality findings |
 | `dataquality:write` | Resolve or waive a finding; always audited. Deliberately separate from `marketdata:correct` so that acknowledging a warning does not require price-mutation rights. |
+| `trade:read` / `trade:write` | Trade import results, edge audit, portfolio risk and P&L calendar; import trades, run audits and enrich excursions |
+| `journal:read` / `journal:write` | Trading journal entries |
+| `alert:read` / `alert:write` | Alert rules and alert events |
+| `insider:read` / `insider:write` | Insider transaction activity |
+| `analyst:read` | Aggregated analyst context for MCP and AI tooling |
+| `coach:read` / `coach:write` | Coach cohorts and aggregate member performance reports |
+| `backtest:read` / `backtest:write` | Saved strategies, backtest runs, trades and equity curves; create strategies and execute backtests |
+| `backtest:sweep:read` / `backtest:sweep:write` / `backtest:sweep:cancel` | Backtest sweep lifecycle |
+| `research:read` / `research:write` | Research runs and generated reports |
+| `agent:read` / `agent:write` / `agent:execute` / `agent:cancel` | Agent registry and workflow lifecycle |
+| `ai:usage:read` | AI provider token and cost usage |
+| `strategy:promote` | Promote or demote strategies across the graduation funnel |
+| `execution:read` / `execution:write` | Orders, positions, shadow metrics and PnL attribution; place and cancel orders |
+| `killswitch:manage` | Engage or disengage trading kill-switches |
 
 ### 4.2 Role matrix
 
@@ -125,6 +139,9 @@ principal's cached role set.
 | `job:read` | no | no | yes | no |
 | `job:retry`, `job:cancel` | no | no | yes | no |
 | `audit:read`, `security:read`, `settings:read`, `settings:write` | no | no | yes | no |
+| `trade:read`, `journal:read`, `alert:read`, `insider:read`, `coach:read`, `backtest:read`, `backtest:sweep:read`, `research:read`, `agent:read`, `execution:read` | yes | yes | yes | no |
+| `trade:write`, `journal:write`, `alert:write`, `insider:write`, `analyst:read`, `coach:write`, `backtest:write`, `backtest:sweep:write`, `backtest:sweep:cancel`, `research:write`, `agent:execute`, `ai:usage:read`, `strategy:promote` | no | yes | yes | no |
+| `agent:write`, `agent:cancel`, `execution:write`, `killswitch:manage` | no | no | yes | no |
 
 `INGEST_SERVICE` is only ever attached to an API-key principal, never to a human login. A human account
 with a password may not hold it.
