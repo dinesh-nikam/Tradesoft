@@ -58,16 +58,18 @@ describe('backtest sweep contracts (K-3)', () => {
   describe('createBacktestSweepSchema', () => {
     it('validates a complete sweep request', () => {
       const result = createBacktestSweepSchema.safeParse({
-        strategyId: 'strat-1',
+        strategyId: '2c9d6bcd-b2f3-4c9a-9d8b-7f0e1d2a3c4e',
         instrumentId: '1b9d6bcd-b2f3-4c9a-9d8b-7f0e1d2a3c4d',
-        
+
         from: '2024-01-01',
         to: '2024-12-31',
         initialCapital: '100000',
-        
+
         allowShort: false,
         executionDelayBars: 1,
-        dimensions: [{ name: 'fastPeriod', path: '/strategy/entry/fastPeriod', start: '5', end: '15', step: '5' }],
+        dimensions: [
+          { name: 'fastPeriod', path: '/strategy/entry/fastPeriod', start: '5', end: '15', step: '5' },
+        ],
         maxCombinations: 100,
       });
       expect(result.success).toBe(true);
@@ -76,11 +78,13 @@ describe('backtest sweep contracts (K-3)', () => {
     it('rejects missing instrumentId', () => {
       const result = createBacktestSweepSchema.safeParse({
         strategyId: 'strat-1',
-        
+
         from: '2024-01-01',
         to: '2024-12-31',
         initialCapital: '100000',
-        dimensions: [{ name: 'fastPeriod', path: '/strategy/entry/fastPeriod', start: '5', end: '15', step: '5' }],
+        dimensions: [
+          { name: 'fastPeriod', path: '/strategy/entry/fastPeriod', start: '5', end: '15', step: '5' },
+        ],
         maxCombinations: 100,
       });
       expect(result.success).toBe(false);
@@ -88,13 +92,15 @@ describe('backtest sweep contracts (K-3)', () => {
 
     it('rejects negative maxCombinations', () => {
       const result = createBacktestSweepSchema.safeParse({
-        strategyId: 'strat-1',
+        strategyId: '2c9d6bcd-b2f3-4c9a-9d8b-7f0e1d2a3c4e',
         instrumentId: '1b9d6bcd-b2f3-4c9a-9d8b-7f0e1d2a3c4d',
-        
+
         from: '2024-01-01',
         to: '2024-12-31',
         initialCapital: '100000',
-        dimensions: [{ name: 'fastPeriod', path: '/strategy/entry/fastPeriod', start: '5', end: '15', step: '5' }],
+        dimensions: [
+          { name: 'fastPeriod', path: '/strategy/entry/fastPeriod', start: '5', end: '15', step: '5' },
+        ],
         maxCombinations: -1,
       });
       expect(result.success).toBe(false);
@@ -102,9 +108,9 @@ describe('backtest sweep contracts (K-3)', () => {
 
     it('rejects maxCombinations exceeding sensible ceiling', () => {
       const result = createBacktestSweepSchema.safeParse({
-        strategyId: 'strat-1',
+        strategyId: '2c9d6bcd-b2f3-4c9a-9d8b-7f0e1d2a3c4e',
         instrumentId: '1b9d6bcd-b2f3-4c9a-9d8b-7f0e1d2a3c4d',
-        
+
         from: '2024-01-01',
         to: '2024-12-31',
         initialCapital: '100000',

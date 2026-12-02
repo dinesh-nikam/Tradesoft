@@ -23,3 +23,4 @@ export * from './agent-messages.ts';
 export * from './agent-reports.ts';
 export * from './ai-providers.ts';
 export * from './control-plane.ts';
+export * from './strategy-lifecycle.ts';

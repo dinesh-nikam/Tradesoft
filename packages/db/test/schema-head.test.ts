@@ -6,6 +6,6 @@ describe('Migration head', () => {
     const migrations = loadMigrations();
     expect(migrations.length).toBeGreaterThan(0);
     expect(HEAD_MIGRATION_VERSION).toBe(Math.max(...migrations.map((m) => m.version)));
-    expect(HEAD_MIGRATION_VERSION).toBe(33);
+    expect(HEAD_MIGRATION_VERSION).toBe(37);
   });
 });

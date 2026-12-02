@@ -3,14 +3,17 @@ import { z } from 'zod';
 import {
   createBacktestRunSchema,
   createBacktestStrategySchema,
+  createBacktestSweepSchema,
   type BacktestStrategySpec,
 } from '@tradesoft/contracts';
 import {
+  cancelBacktestSweep,
   createBacktestStrategy,
   createBacktestSweep,
   executeBacktestRun,
   getBacktestEquity,
   getBacktestRun,
+  getBacktestSweep,
   getBacktestTrades,
   listBacktestRuns,
   listBacktestStrategies,
@@ -21,6 +24,7 @@ import { actor } from './routes-admin.ts';
 
 const uuid = z.string().uuid();
 const idParam = z.object({ id: uuid });
+const sweepIdParam = z.object({ sweepId: uuid });
 const pageQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),
@@ -216,7 +220,10 @@ export async function registerBacktestRoutes(app: FastifyInstance, deps: ApiDeps
       const principal = req.principal;
       const userId = principal?.kind === 'user' ? principal.userId : null;
       const idempotencyKey = req.headers['idempotency-key'];
-      if (idempotencyKey !== undefined && (typeof idempotencyKey !== 'string' || idempotencyKey.length > 200)) {
+      if (
+        idempotencyKey !== undefined &&
+        (typeof idempotencyKey !== 'string' || idempotencyKey.length > 200)
+      ) {
         throw new ApiError('VALIDATION_FAILED', 'Idempotency-Key must be a string of at most 200 characters');
       }
 
@@ -235,7 +242,10 @@ export async function registerBacktestRoutes(app: FastifyInstance, deps: ApiDeps
           action: 'backtest.sweep_created',
           entityType: 'backtest_sweep',
           entityId: sweepId,
-          after: { strategyCode: body.strategyCode ?? body.strategy?.code, instrument: body.instrumentId },
+          after: {
+            strategyCode: body.strategyId ?? body.strategy?.code ?? 'unsaved',
+            instrument: body.instrumentId,
+          },
         });
       });
 
@@ -251,7 +261,7 @@ export async function registerBacktestRoutes(app: FastifyInstance, deps: ApiDeps
     '/api/v1/backtests/sweeps/:sweepId',
     { config: { permission: 'backtest:sweep:read' } },
     async (req) => {
-      const { sweepId } = idParam.parse(req.params);
+      const { sweepId } = sweepIdParam.parse(req.params);
       return withClient(pool, async (c) => getBacktestSweep(c, sweepId));
     },
   );
@@ -261,7 +271,7 @@ export async function registerBacktestRoutes(app: FastifyInstance, deps: ApiDeps
     '/api/v1/backtests/sweeps/:sweepId/cancel',
     { config: { permission: 'backtest:sweep:cancel' } },
     async (req, reply) => {
-      const { sweepId } = idParam.parse(req.params);
+      const { sweepId } = sweepIdParam.parse(req.params);
       await withClient(pool, async (c) => cancelBacktestSweep(c, sweepId));
       return reply.code(200).send({ sweepId, status: 'CANCELLATION_REQUESTED' });
     },

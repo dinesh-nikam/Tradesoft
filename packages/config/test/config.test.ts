@@ -263,4 +263,32 @@ describe('loadConfig', () => {
     expect(found).toContain('OPENAI_API_KEY: secrets are read from');
     expect(found).not.toContain('openai-env-secret');
   });
+
+  it('parses OMS_EXECUTION_MODE, LIVE_FEED_* settings, and optional Kite secrets', () => {
+    const { config, secrets } = loadConfig({
+      service: 'api',
+      secretsDir: noSecrets,
+      env: {
+        ...apiEnv,
+        OMS_EXECUTION_MODE: 'CANARY',
+        LIVE_FEED_ENABLED: 'true',
+        LIVE_FEED_TIMEFRAME: '5m',
+        KITE_TOKENS: '256265,408065',
+        KITE_TOKEN_MAP: '256265:NSE:NIFTY 50',
+        KITE_API_KEY: 'kite-api-key-value',
+        KITE_API_SECRET: 'kite-api-secret-value',
+        KITE_ACCESS_TOKEN: 'kite-access-token-value',
+        KITE_TOTP_SECRET: 'kite-totp-secret-value',
+      },
+    });
+    expect(config.OMS_EXECUTION_MODE).toBe('CANARY');
+    expect(config.LIVE_FEED_ENABLED).toBe(true);
+    expect(config.LIVE_FEED_TIMEFRAME).toBe('5m');
+    expect(config.KITE_TOKENS).toBe('256265,408065');
+    expect(config.KITE_TOKEN_MAP).toBe('256265:NSE:NIFTY 50');
+    expect(secrets.KITE_API_KEY?.reveal()).toBe('kite-api-key-value');
+    expect(secrets.KITE_API_SECRET?.reveal()).toBe('kite-api-secret-value');
+    expect(secrets.KITE_ACCESS_TOKEN?.reveal()).toBe('kite-access-token-value');
+    expect(secrets.KITE_TOTP_SECRET?.reveal()).toBe('kite-totp-secret-value');
+  });
 });

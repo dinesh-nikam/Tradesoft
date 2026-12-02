@@ -1,7 +1,7 @@
 // Deterministic NFO/exchange freeze-quantity slicer. Pure, zero I/O.
 // Splits an order into child slices each <= freezeQuantity and an exact multiple of lotSize.
 import { Decimal } from 'decimal.js';
-import type { OrderRecord } from '@tradesoft/contracts';
+import type { DecimalString, OrderRecord } from '@tradesoft/contracts';
 
 export class FreezeSliceError extends Error {
   override readonly name = 'FreezeSliceError';
@@ -89,9 +89,9 @@ export function sliceOrderByFreezeLimit(input: FreezeSliceInput): FreezeSliceRes
     const child: OrderRecord = {
       ...order,
       orderId: order.orderId,
-      quantity: sliceQty.toString() as string,
-      remainingQuantity: sliceQty.toString() as string,
-      filledQuantity: '0',
+      quantity: sliceQty.toString() as DecimalString,
+      remainingQuantity: sliceQty.toString() as DecimalString,
+      filledQuantity: '0' as DecimalString,
       idempotencyKey: `${parentIdempotencyKey}:slice:${sliceIndex}`,
     };
     slices.push(child);

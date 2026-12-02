@@ -2,7 +2,6 @@ import type pg from 'pg';
 import type {
   MarketDataPort,
   SubscribeBarsRequest,
-  BarStreamEvent,
   BarSink,
   SubscriptionHandle,
   StreamBar,
@@ -30,7 +29,6 @@ export class ReplayStreamAdapter implements MarketDataPort {
         this.sinks.delete(id);
       },
       health: () => {
-        const entry = this.sinks.get(id);
         return {
           connected: !controller.signal.aborted,
           lastEventAt: null,
@@ -86,12 +84,12 @@ export class ReplayStreamAdapter implements MarketDataPort {
 
         if (prevTs !== null) {
           const gap = detectGap(prevTs, row.bucket_start.toISOString(), row.timeframe);
-          if (gap.gap) {
+          if (gap.gap && gap.expectedAt) {
             sink({
               kind: 'gap_detected',
               instrumentId: row.instrument_id,
               timeframe: row.timeframe,
-              expectedAt: gap.expectedAt ?? null,
+              expectedAt: gap.expectedAt,
               lastAt: prevTs,
             });
           }
@@ -116,7 +114,12 @@ export class ReplayStreamAdapter implements MarketDataPort {
         );
 
         if (!verdict.valid && verdict.code !== 'GAP_DETECTED') {
-          sink({ kind: 'error', code: verdict.code, message: verdict.message ?? 'Invalid bar', fatal: false });
+          sink({
+            kind: 'error',
+            code: verdict.code ?? 'BAR_INVALID',
+            message: verdict.message ?? 'Invalid bar',
+            fatal: false,
+          });
           continue;
         }
 

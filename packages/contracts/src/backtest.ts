@@ -3,6 +3,7 @@ import { Decimal } from 'decimal.js';
 import { TIMEFRAMES } from './enums.ts';
 import { decimals } from './decimal.ts';
 import { isoDate, uuid } from './scalars.ts';
+import { strategySegmentSchema } from './strategy-lifecycle.ts';
 
 // ---------------------------------------------------------------------------
 // Strategy specification (04 §8.6)
@@ -69,6 +70,13 @@ export const backtestExitRuleSchema = z.discriminatedUnion('type', [
 ]);
 export type BacktestExitRule = z.infer<typeof backtestExitRuleSchema>;
 
+export const allowedRegimesSchema = z
+  .object({
+    trend: z.array(z.enum(['TRENDING_UP', 'TRENDING_DOWN', 'MEAN_REVERTING'])).optional(),
+    volatility: z.array(z.enum(['LOW_VOL', 'NORMAL_VOL', 'VOLATILITY_EXPANSION'])).optional(),
+  })
+  .strict();
+
 export const backtestStrategySpecSchema = z
   .object({
     code: z
@@ -81,6 +89,7 @@ export const backtestStrategySpecSchema = z
     stopLossPct: decimals.percent.optional(),
     targetPct: decimals.percent.optional(),
     maxBarsInTrade: z.number().int().min(1).max(5000).optional(),
+    allowedRegimes: allowedRegimesSchema.optional(),
   })
   .strict();
 export type BacktestStrategySpec = z.infer<typeof backtestStrategySpecSchema>;
@@ -146,6 +155,7 @@ export const createBacktestRunSchema = z
     initialCapital: decimals.price,
     positionSizePct: decimals.percent.optional(),
     costs: backtestCostConfigSchema.optional(),
+    segment: strategySegmentSchema.optional(),
     allowShort: z.boolean().optional().default(false),
     executionDelayBars: z.number().int().min(1).max(5).optional().default(1),
   })
@@ -261,7 +271,11 @@ export const backtestSweepStatusSchema = z.enum(BACKTEST_SWEEP_STATUSES);
  */
 export const sweepDimensionSchema = z
   .object({
-    name: z.string().min(1).max(64).regex(/^[A-Za-z0-9_.-]+$/),
+    name: z
+      .string()
+      .min(1)
+      .max(64)
+      .regex(/^[A-Za-z0-9_.-]+$/),
     path: z
       .string()
       .min(1)
@@ -291,6 +305,7 @@ export const createBacktestSweepSchema = z
     initialCapital: decimals.price,
     positionSizePct: decimals.percent.optional(),
     costs: backtestCostConfigSchema.optional(),
+    segment: strategySegmentSchema.optional(),
     allowShort: z.boolean().optional().default(false),
     executionDelayBars: z.number().int().min(1).max(5).optional().default(1),
     dimensions: z.array(sweepDimensionSchema).min(1).max(8),

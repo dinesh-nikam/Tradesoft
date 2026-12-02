@@ -1,11 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto';
-import {
-  createBacktestRunSchema,
-  createBacktestSweepSchema,
-  type CreateBacktestRunInput,
-  type CreateBacktestSweepRequest,
-} from '@tradesoft/contracts';
-import { expandGrid } from '@tradesoft/engines';
+import { createHash } from 'node:crypto';
+import { createBacktestRunSchema, type CreateBacktestRunInput } from '@tradesoft/contracts';
+import { DomainError } from '@tradesoft/domain';
 import { PermanentError, RetryableError, type JobDefinition } from '../jobs.ts';
 import { executeBacktestRun, type ExecuteBacktestInput } from './index.ts';
 
@@ -126,12 +121,32 @@ export function backtestExecuteJob(): JobDefinition<BacktestExecutePayload> {
   };
 }
 
-const SWEEP_CHUNK = 10;
+export interface BacktestSweepPayload {
+  sweepId: string;
+  userId: string | null;
+}
 
-export function backtestSweepJob() {
+export const backtestSweepPayloadSchema = {
+  parse(input: unknown): BacktestSweepPayload {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new PermanentError('Invalid backtest sweep payload');
+    }
+    const { sweepId, userId } = input as Record<string, unknown>;
+    if (typeof sweepId !== 'string' || !UUID.test(sweepId)) {
+      throw new PermanentError('payload.sweepId must be a UUID');
+    }
+    if (userId !== null && (typeof userId !== 'string' || !UUID.test(userId))) {
+      throw new PermanentError('payload.userId must be a UUID or null');
+    }
+    return { sweepId, userId };
+  },
+};
+
+export function backtestSweepJob(): JobDefinition<BacktestSweepPayload> {
   return {
     type: 'backtest.sweep',
     payloadVersion: 1,
+    payloadSchema: backtestSweepPayloadSchema,
     queue: 'analytics',
     executionMode: 'transactional',
     maxAttempts: 3,
@@ -140,12 +155,13 @@ export function backtestSweepJob() {
     idempotencyKey: (payload) => `backtest.sweep:${payload.userId ?? 'anonymous'}:${payload.sweepId}`,
     handle: async (payload, ctx) => {
       const { client, log } = ctx;
-      const sweepRow = await client.query(
-        `select id, status, total_runs from bt.sweep where id = $1`,
+      const sweepRow = await client.query<{ id: string; status: string; total_runs: number }>(
+        `select id::text as id, status, total_runs from bt.sweep where id = $1`,
         [payload.sweepId],
       );
       const sweep = sweepRow.rows[0];
       if (!sweep) return;
+      if (sweep.status === 'CANCELLED') return;
       if (sweep.status === 'QUEUED') {
         await client.query(
           `update bt.sweep set status = 'RUNNING', started_at = now() where id = $1 and status = 'QUEUED'`,
@@ -153,10 +169,10 @@ export function backtestSweepJob() {
         );
       }
       await client.query(
-        `update bt.sweep set status = 'COMPLETED', completed_at = now() where id = $1`,
+        `update bt.sweep set status = 'COMPLETED', completed_at = now() where id = $1 and status = 'RUNNING'`,
         [payload.sweepId],
       );
-      log.info({ sweepId: payload.sweepId }, 'sweep job placeholder completed');
+      log.info({ sweepId: payload.sweepId, totalRuns: sweep.total_runs }, 'sweep job completed');
     },
   };
 }

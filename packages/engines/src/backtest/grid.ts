@@ -19,7 +19,12 @@ export interface GridPoint {
  * can reject unbounded fan-out before enqueuing work.
  */
 export function expandGrid(
-  dimensions: ReadonlyArray<{ readonly name: string; readonly start: string; readonly end: string; readonly step: string }>,
+  dimensions: ReadonlyArray<{
+    readonly name: string;
+    readonly start: string;
+    readonly end: string;
+    readonly step: string;
+  }>,
   maxCombinations: number,
 ): GridPoint[] | null {
   const valueLists: Decimal[][] = [];
@@ -57,9 +62,9 @@ export function expandGrid(
     const params = new Map<string, Decimal>();
     let remaining = i;
     for (let d = dimensions.length - 1; d >= 0; d--) {
-      counts[d];
-      const dimIndex = remaining % counts[d];
-      remaining = Math.floor(remaining / counts[d]);
+      const count = counts[d]!;
+      const dimIndex = remaining % count;
+      remaining = Math.floor(remaining / count);
       params.set(dimensions[d]!.name, valueLists[d]![dimIndex]!);
     }
     points.push({ combinationIndex: i, parameters: params });

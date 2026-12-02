@@ -36,6 +36,9 @@ import { ProviderSettings } from '../features/agents/ProviderSettings.tsx';
 import { ToolRegistry } from '../features/agents/ToolRegistry.tsx';
 import { ResearchReports } from '../features/agents/ResearchReports.tsx';
 import { UsageMonitoring } from '../features/agents/UsageMonitoring.tsx';
+import { StrategyFunnel } from '../features/agents/StrategyFunnel.tsx';
+import { FoDesk } from '../features/fo/FoDesk.tsx';
+import { PortfolioHoldings } from '../features/portfolio/PortfolioHoldings.tsx';
 import { TickerTape } from '../components/TickerTape.tsx';
 import { CommandPalette } from '../components/CommandPalette.tsx';
 import { formatSessionDate } from '../components/ui.tsx';
@@ -165,7 +168,10 @@ interface NavGroup {
 }
 
 const NAV_GROUPS: NavGroup[] = [
-  { name: 'TRADING & MARKETS', paths: ['/dashboard', '/markets', '/charts', '/renko'] },
+  {
+    name: 'TRADING & MARKETS',
+    paths: ['/dashboard', '/markets', '/fo-desk', '/portfolio-holdings', '/charts', '/renko'],
+  },
   {
     name: 'ANALYTICS & BREADTH',
     paths: ['/sectors', '/breadth', '/rs-matrix', '/scanners', '/levels', '/backtest'],
@@ -947,6 +953,12 @@ export function App({ api }: { api: Api }) {
             <Backtest api={api} />
           ) : current.path === '/research' ? (
             <Research api={api} />
+          ) : current.path === '/fo-desk' ? (
+            <FoDesk api={api} perms={perms} />
+          ) : current.path === '/portfolio-holdings' ? (
+            <PortfolioHoldings api={api} perms={perms} />
+          ) : current.path === '/execution/funnel' ? (
+            <StrategyFunnel api={api} perms={perms} />
           ) : current.path === '/groups/builder' ? (
             <GroupBuilder api={api} onGroupCreated={() => navigate('/breadth')} />
           ) : current.path === '/data' ? (

@@ -10,4 +10,8 @@ export * from './breadth/index.ts';
 export * from './rs/index.ts';
 export * from './scanners/index.ts';
 export * from './backtest/index.ts';
+export * from './costs/index.ts';
+export * from './regime/index.ts';
+export * from './research/index.ts';
 export * from './levels/index.ts';
+export * from './options/index.ts';

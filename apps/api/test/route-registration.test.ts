@@ -28,6 +28,7 @@ import { registerResearchRoutes } from '../src/routes-research.ts';
 import { registerAgentRoutes } from '../src/routes-agents.ts';
 import { registerToolsRoutes } from '../src/routes-tools.ts';
 import { registerLevelsRoutes } from '../src/routes-levels.ts';
+import { registerExecutionRoutes } from '../src/routes-execution.ts';
 
 interface RouteModule {
   file: string;
@@ -58,6 +59,7 @@ const ROUTE_MODULES: RouteModule[] = [
   { file: 'routes-agents.ts', register: registerAgentRoutes },
   { file: 'routes-tools.ts', register: registerToolsRoutes },
   { file: 'routes-levels.ts', register: registerLevelsRoutes },
+  { file: 'routes-execution.ts', register: registerExecutionRoutes },
 ];
 
 /** The endpoints that were unreachable while `registerAdminRoutes` was commented out. */

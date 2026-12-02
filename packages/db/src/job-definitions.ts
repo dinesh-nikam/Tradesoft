@@ -3,6 +3,7 @@
 import { analyticsJobs } from './analytics/handlers.ts';
 import { backtestExecuteJob, backtestSweepJob } from './backtest/jobs.ts';
 import { canonicalJobs } from './canonical/handlers.ts';
+import { executionDailyAttributionJob, executionPremarketReadinessJob } from './execution/jobs.ts';
 import { ingestionJobs } from './ingestion/handlers.ts';
 import { jobRegistry, type JobRegistry } from './jobs.ts';
 import { evaluateAlertSignalsJob } from './trades/alert-signals.ts';
@@ -18,6 +19,8 @@ export const CORE_JOB_TYPES = [
   'analytics.cross_check_external',
   'backtest.execute',
   'backtest.sweep',
+  'execution.daily_attribution',
+  'execution.premarket_readiness',
   'group.materialise_dynamic',
   'ingestion.parse_validate',
   'ingestion.persist_bars',
@@ -36,6 +39,8 @@ export function coreJobDefinitions(options: { importRoot: string }) {
     ...analyticsJobs().jobs,
     backtestExecuteJob(),
     backtestSweepJob(),
+    executionDailyAttributionJob(),
+    executionPremarketReadinessJob(),
     evaluateAlertSignalsJob(),
   ];
 }

@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@tradesoft/contracts': path.resolve(__dirname, '../../packages/contracts/src/index.ts'),
+      '@tradesoft/contracts': path.resolve(import.meta.dirname, '../../packages/contracts/src/index.ts'),
     },
   },
   server: { proxy: { '/api': 'http://localhost:3000' } },

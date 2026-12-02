@@ -1,11 +1,14 @@
 // Cross-cutting HTTP behaviour: request identity, problem documents, security headers, authentication,
 // authorization with boot-time enforcement (06 §7.2), and rate limiting (05 §9, ADR-016).
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { readFile, stat } from 'node:fs/promises';
+import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { ZodError } from 'zod';
 import { problem, type ErrorCode } from '@tradesoft/contracts';
 import { DomainError } from '@tradesoft/domain';
+import type { LiveShadowCoordinator, OmsExecutionMode } from '@tradesoft/execution';
 import {
   httpInFlight,
   httpRequestsTotal,
@@ -62,6 +65,11 @@ export interface ApiDeps {
   opsMetricsToken?: string | undefined;
   buildSha?: string | undefined;
   schemaHeadVersion?: number | undefined;
+  /** Optional built SPA directory (`apps/web/dist`) served for non-API GET/HEAD routes in single-service deployments. */
+  webDistDir?: string | undefined;
+  /** Optional shared live-shadow runtime wired at API boot. */
+  executionRuntime?: LiveShadowCoordinator | undefined;
+  executionMode?: OmsExecutionMode | undefined;
 }
 
 /** A failure the API reports as a catalogue problem (05 §5). */
@@ -163,6 +171,76 @@ const SECURITY_HEADERS: Record<string, string> = {
     'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()',
   'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
 };
+
+const SPA_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
+
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+async function isRegularFile(filePath: string): Promise<boolean> {
+  try {
+    return (await stat(filePath)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+async function resolveSpaFile(
+  rootDir: string,
+  urlPath: string,
+): Promise<{ filePath: string; immutable: boolean } | null> {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(urlPath);
+  } catch {
+    return null;
+  }
+  if (decoded.includes('\0')) return null;
+  const rel = decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
+  const root = path.resolve(rootDir);
+  const candidate = path.resolve(root, rel);
+  if (candidate !== root && !candidate.startsWith(root + path.sep)) return null;
+  if (await isRegularFile(candidate)) {
+    return { filePath: candidate, immutable: rel.startsWith('assets/') };
+  }
+  if (path.extname(rel) === '') {
+    const indexPath = path.join(root, 'index.html');
+    if (await isRegularFile(indexPath)) return { filePath: indexPath, immutable: false };
+  }
+  return null;
+}
+
+async function tryServeSpa(req: FastifyRequest, reply: FastifyReply, webDistDir: string): Promise<boolean> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  const pathname = req.url.split('?')[0] ?? '/';
+  if (pathname === '/api' || pathname.startsWith('/api/')) return false;
+  const match = await resolveSpaFile(webDistDir, pathname);
+  if (!match) return false;
+  const ext = path.extname(match.filePath).toLowerCase();
+  const body = req.method === 'HEAD' ? undefined : await readFile(match.filePath);
+  reply
+    .code(200)
+    .type(MIME_TYPES[ext] ?? 'application/octet-stream')
+    .header('content-security-policy', SPA_CSP)
+    .header('cache-control', match.immutable ? 'public, max-age=31536000, immutable' : 'no-cache')
+    .send(body);
+  return true;
+}
 
 // ------------------------------------------------------------------------------------ rate limiting
 
@@ -361,6 +439,10 @@ export function registerPlatform(app: FastifyInstance, deps: ApiDeps): void {
   app.addHook('preHandler', async (req, reply) => {
     const c = req.routeOptions.config;
     if (c.public) return;
+    if (!req.routeOptions.url) {
+      const pathname = req.url.split('?')[0] ?? '/';
+      if (pathname !== '/api' && !pathname.startsWith('/api/')) return;
+    }
     req.principal = await authenticate(req, deps);
     if (c.permission && !req.principal.perms.has(c.permission)) {
       await withClient(deps.pool, (db) =>
@@ -385,15 +467,19 @@ export function registerPlatform(app: FastifyInstance, deps: ApiDeps): void {
   });
 
   app.addHook('onSend', async (req, reply, payload) => {
-    for (const [k, v] of Object.entries(SECURITY_HEADERS)) reply.header(k, v);
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+      if (k === 'content-security-policy' && reply.hasHeader(k)) continue;
+      reply.header(k, v);
+    }
     if (!reply.hasHeader('cache-control') || req.url.startsWith('/api/v1/auth'))
       reply.header('cache-control', 'no-store');
     return payload;
   });
 
-  app.setNotFoundHandler((req, reply) =>
-    sendProblem(req, reply, new ApiError('RESOURCE_NOT_FOUND', 'No such resource')),
-  );
+  app.setNotFoundHandler(async (req, reply) => {
+    if (deps.webDistDir && (await tryServeSpa(req, reply, deps.webDistDir))) return reply;
+    return sendProblem(req, reply, new ApiError('RESOURCE_NOT_FOUND', 'No such resource'));
+  });
 
   app.setErrorHandler((error, req, reply) => {
     if (error instanceof ApiError) return sendProblem(req, reply, error);

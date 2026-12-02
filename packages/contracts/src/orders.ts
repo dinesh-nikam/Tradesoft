@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { decimals } from './decimal.ts';
-import { uuid, isoDate, instant } from './scalars.ts';
+import { uuid, instant } from './scalars.ts';
 
 // --------------------------------------------------------------------------------- enums (05 §4.13)
 
@@ -42,19 +42,20 @@ export type KillSwitchScope = z.infer<typeof killSwitchScope>;
 
 // --------------------------------------------------------------------------------- request schemas
 
-export const placeOrderRequest = z.object({
-  instrumentId: uuid,
-  exchange: exchangeSegment,
-  side: orderSide,
-  orderType: orderType,
-  productType: productType,
-  quantity: decimals.price,
-  limitPrice: decimals.price.nullable().optional(),
-  triggerPrice: decimals.price.nullable().optional(),
-  strategyId: z.string().min(1).max(128).optional(),
-  referenceLtp: decimals.price,
-  clientTag: z.string().min(1).max(128).optional(),
-})
+export const placeOrderRequest = z
+  .object({
+    instrumentId: uuid,
+    exchange: exchangeSegment,
+    side: orderSide,
+    orderType: orderType,
+    productType: productType,
+    quantity: decimals.price,
+    limitPrice: decimals.price.nullable().optional(),
+    triggerPrice: decimals.price.nullable().optional(),
+    strategyId: z.string().min(1).max(128).optional(),
+    referenceLtp: decimals.price,
+    clientTag: z.string().min(1).max(128).optional(),
+  })
   .superRefine((data, ctx) => {
     if (data.orderType === 'LIMIT' || data.orderType === 'SL') {
       if (data.limitPrice === undefined || data.limitPrice === null) {
@@ -111,7 +112,7 @@ export const orderRecord = z.object({
   brokerOrderId: z.string().nullable(),
   rejectionCode: z.string().nullable(),
   rejectionReason: z.string().nullable(),
-  riskSnapshotJson: z.record(z.unknown()),
+  riskSnapshotJson: z.record(z.string(), z.unknown()),
   version: z.number().int().nonnegative(),
   createdAt: instant,
   updatedAt: instant,

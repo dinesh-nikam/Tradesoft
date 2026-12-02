@@ -22,6 +22,10 @@ export interface LiveTick {
   low?: number | undefined;
   close?: number | undefined;
   openInterest?: number | undefined;
+  bidPrice?: number | undefined;
+  askPrice?: number | undefined;
+  bidSize?: number | undefined;
+  askSize?: number | undefined;
   timestamp?: Date | undefined;
   mode: 'ltp' | 'index_quote' | 'index_full' | 'quote' | 'full';
 }
@@ -137,12 +141,30 @@ export class KiteBinaryProtocol {
 
       let openInterest: number | undefined;
       let timestamp: Date | undefined;
+      let bidPrice: number | undefined;
+      let askPrice: number | undefined;
+      let bidSize: number | undefined;
+      let askSize: number | undefined;
 
       if (length === 184) {
         const oi = packet.readUInt32BE(48);
         const tsRaw = packet.readUInt32BE(60);
         openInterest = oi;
         if (tsRaw > 0) timestamp = new Date(tsRaw * 1000);
+
+        // Depth section: 5 bid entries (bytes 64..123) + 5 ask entries (bytes 124..183), 12 bytes each.
+        const rawBidSize = packet.readUInt32BE(64);
+        const rawBidPrice = packet.readUInt32BE(68) / this.DIVISOR;
+        const rawAskSize = packet.readUInt32BE(124);
+        const rawAskPrice = packet.readUInt32BE(128) / this.DIVISOR;
+        if (rawBidPrice > 0 && rawBidSize > 0) {
+          bidPrice = rawBidPrice;
+          bidSize = rawBidSize;
+        }
+        if (rawAskPrice > 0 && rawAskSize > 0) {
+          askPrice = rawAskPrice;
+          askSize = rawAskSize;
+        }
       }
 
       return {
@@ -158,6 +180,10 @@ export class KiteBinaryProtocol {
         low,
         close,
         openInterest,
+        ...(bidPrice !== undefined ? { bidPrice } : {}),
+        ...(askPrice !== undefined ? { askPrice } : {}),
+        ...(bidSize !== undefined ? { bidSize } : {}),
+        ...(askSize !== undefined ? { askSize } : {}),
         timestamp,
         mode: length === 44 ? 'quote' : 'full',
       };
@@ -216,7 +242,7 @@ export class LiveBarAggregator {
     // Ensure bucketStart falls within the exchange's trading session (09:15 – 15:30 IST).
     // If the calculated bucket falls after the session close, clamp it to the last valid bucket.
     // Session close time in UTC for Asia/Kolkata (+05:30) is 15:30 local => 10:00 UTC.
-    const sessionCloseUtc = new Date(Date.UTC(year, istDate.getUTCMonth(), istDate.getUTCDate(), 10, 0, 0) - offsetMs);
+    const sessionCloseUtc = new Date(Date.UTC(year, istDate.getUTCMonth(), istDate.getUTCDate(), 10, 0, 0));
     if (bucketStartUtc >= sessionCloseUtc) {
       // Move back by one interval to land within the session.
       bucketStartUtc = new Date(sessionCloseUtc.getTime() - this.minutes * 60_000);
@@ -339,11 +365,24 @@ export class LiveMarketDataFeed {
     const client = await this.config.dbPool.connect();
     try {
       const { rows } = await client.query<{ id: string; symbol: string }>(
-        `select id, symbol from ref.instrument where status = 'ACTIVE'`,
+        `select i.id::text as id, i.symbol
+           from ref.instrument i
+          where i.status = 'ACTIVE'`,
       );
+      const aliasRows = await client.query<{ instrument_id: string; alias_symbol: string }>(
+        `select instrument_id::text as instrument_id, alias_symbol
+           from ref.symbol_alias
+          where valid_to is null
+            and (reason = 'KITE_TOKEN' or alias_symbol like 'KITE:%')`,
+      );
+
       const symbolMap = new Map<string, string>();
       for (const r of rows) {
         symbolMap.set(r.symbol.toUpperCase(), r.id);
+      }
+      for (const a of aliasRows.rows) {
+        const key = a.alias_symbol.replace(/^KITE:/i, '').trim();
+        symbolMap.set(key, a.instrument_id);
       }
 
       for (const token of this.config.instrumentTokens) {
@@ -351,10 +390,8 @@ export class LiveMarketDataFeed {
         const mapped = symbolMap.get(tokenStr);
         if (mapped) {
           this.tokenToInstrument.set(token, mapped);
-        } else if (rows.length > 0) {
-          // Link to available active instrument by index if token is an exchange numeric scrip code
-          const fallback = rows[token % rows.length]!;
-          this.tokenToInstrument.set(token, fallback.id);
+        } else {
+          this.config.log?.warn(`Unmapped Kite instrument token ${tokenStr}; skipping tick subscription`);
         }
       }
       this.config.log?.info(`Live feed mapped ${this.tokenToInstrument.size} instrument tokens`);

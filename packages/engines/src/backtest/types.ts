@@ -1,4 +1,6 @@
 import type { Decimal } from '../decimal.ts';
+import type { TradingSegment } from '../costs/india-statutory-costs.ts';
+import type { AllowedRegimes } from '../regime/classifier.ts';
 
 /** A single canonical OHLCV bar handed to the backtester (04 §2). */
 export interface BacktestBar {
@@ -78,6 +80,8 @@ export interface StrategySpec {
   targetPct?: string | undefined;
   /** Hard time stop in bars, evaluated on the bar close. */
   maxBarsInTrade?: number | undefined;
+  /** Optional causal regime gate: new entries only fire when current bar matches. */
+  allowedRegimes?: AllowedRegimes | undefined;
 }
 
 /**
@@ -111,6 +115,19 @@ export interface BacktestConfig {
   /** Percentage of current equity committed to each new position. */
   positionSizePct?: Decimal | number | string | undefined;
   costs?: Partial<CostConfig> | undefined;
+  /** Optional 2026 Indian statutory cost segment (overrides flat CostConfig rates when provided). */
+  segment?: TradingSegment | undefined;
+  /** Optional dynamic spread + participation slippage settings. */
+  dynamicSlippage?:
+    | {
+        readonly baseSlippageBps?: string | undefined;
+        readonly fallbackHalfSpreadBps?: string | undefined;
+        readonly impactCoefficientBps?: string | undefined;
+        readonly illiquidFallbackBps?: string | undefined;
+      }
+    | undefined;
+  /** Optional causal India VIX values aligned bar-by-bar for regime classification. */
+  indiaVixSeries?: ReadonlyArray<Decimal | string | number | null | undefined> | undefined;
   /** Must be >= 1: a signal on bar i is executed on bar i + delay. */
   executionDelayBars?: number | undefined;
   allowShort?: boolean | undefined;

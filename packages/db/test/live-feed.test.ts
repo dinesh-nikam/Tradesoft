@@ -49,6 +49,41 @@ describe('Live Market Data Feed Engine', () => {
       expect(t.close).toBe(1485.0);
       expect(t.mode).toBe('quote');
     });
+
+    it('decodes Full 184-byte packet with L1 bid/ask market depth and open interest', () => {
+      const buf = Buffer.alloc(188);
+      buf.writeUInt16BE(1, 0); // 1 packet
+      buf.writeUInt16BE(184, 2); // length 184
+      buf.writeUInt32BE(256265, 4); // token
+      buf.writeUInt32BE(245025, 8); // ltp: 2450.25
+      buf.writeUInt32BE(10, 12); // last_qty
+      buf.writeUInt32BE(244900, 16); // avg_price
+      buf.writeUInt32BE(500000, 20); // volume
+      buf.writeUInt32BE(12000, 24); // buy_qty
+      buf.writeUInt32BE(11000, 28); // sell_qty
+      buf.writeUInt32BE(244000, 32); // open
+      buf.writeUInt32BE(246000, 36); // high
+      buf.writeUInt32BE(243500, 40); // low
+      buf.writeUInt32BE(243800, 44); // close
+      buf.writeUInt32BE(150000, 52); // oi at offset 48 of packet (4 + 48)
+      buf.writeUInt32BE(1796100000, 64); // exchange timestamp at offset 60 (4 + 60)
+      // Best Bid at packet offset 64 (4 + 64 = 68): qty 250, price 2450.00
+      buf.writeUInt32BE(250, 68);
+      buf.writeUInt32BE(245000, 72);
+      // Best Ask at packet offset 124 (4 + 124 = 128): qty 300, price 2450.50
+      buf.writeUInt32BE(300, 128);
+      buf.writeUInt32BE(245050, 132);
+
+      const ticks = KiteBinaryProtocol.parseFrame(buf);
+      expect(ticks).toHaveLength(1);
+      const t = ticks[0]!;
+      expect(t.mode).toBe('full');
+      expect(t.openInterest).toBe(150000);
+      expect(t.bidSize).toBe(250);
+      expect(t.bidPrice).toBe(2450.0);
+      expect(t.askSize).toBe(300);
+      expect(t.askPrice).toBe(2450.5);
+    });
   });
 
   describe('LiveBarAggregator', () => {

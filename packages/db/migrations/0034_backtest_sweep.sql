@@ -1,7 +1,7 @@
 -- TradeSoft: backtest parameter sweep (K-3, ADR-022 follow-up).
 -- `bt.sweep` holds the canonical sweep spec and progress counters. Each expanded
-// combination becomes a `bt.run` row with `sweep_id` and `combination_index`.
-// The sweep job is enqueued into `ops.job` within the same transaction.
+-- combination becomes a `bt.run` row with `sweep_id` and `combination_index`.
+-- The sweep job is enqueued into `ops.job` within the same transaction.
 
 create table bt.sweep (
   id               uuid primary key default gen_random_uuid(),
