@@ -14,11 +14,10 @@
  *   TEST_DATABASE_URL=postgres://tradesoft_app:change-me@localhost:5433/tradesoft_test \
  *     pnpm test:integration:local
  */
-import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { execSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { spawn, execSync } from 'node:child_process';
+import console from 'node:console';
+import process from 'node:process';
+import { URL, fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url)) + '/..';
@@ -29,9 +28,7 @@ if (!TEST_DB_URL) {
   console.error('ERROR: TEST_DATABASE_URL is not set.');
   console.error('');
   console.error('Example:');
-  console.error(
-    '  set TEST_DATABASE_URL=postgres://tradesoft_app:change-me@localhost:5433/tradesoft_test',
-  );
+  console.error('  set TEST_DATABASE_URL=postgres://tradesoft_app:change-me@localhost:5433/tradesoft_test');
   console.error('  pnpm test:integration:local');
   process.exit(1);
 }
@@ -72,18 +69,22 @@ async function main() {
       timeout: 10_000,
     });
     log(`  PostgreSQL ready at ${host}:${port}/${db}`);
-  } catch (_err) {
+  } catch {
     log(`  pg_isready not available or connection failed; proceeding anyway (migrations will validate).`);
   }
 
   log('Step 2: running database migrations...');
-  const { migrate } = await import('./packages/db/src/migrate.ts');
-  const { Pool } = await import('pg');
+  const { readFileSync } = await import('node:fs');
+  const { migrate } = await import('../packages/db/src/migrate.ts');
+  const { default: pg } = await import('../packages/db/node_modules/pg/esm/index.mjs');
+  const { Pool } = pg;
+  const rolesSql = readFileSync(path.join(ROOT, 'infra', 'postgres', 'roles.sql'), 'utf8');
 
   const pool = new Pool({ connectionString: TEST_DB_URL });
   try {
     const client = await pool.connect();
     try {
+      await client.query(rolesSql);
       const applied = await migrate(client);
       log(`  migrations applied: ${applied.length} (${applied.join(', ') || 'none pending'})`);
     } finally {
@@ -95,7 +96,13 @@ async function main() {
 
   log('Step 3: running serial integration suite...');
   try {
-    await run('npx', ['vitest', 'run', 'integration.test', '--no-file-parallelism']);
+    await run(
+      'pnpm',
+      ['vitest', 'run', 'integration.test', '--no-file-parallelism', '--configLoader', 'native'],
+      {
+        shell: process.platform === 'win32',
+      },
+    );
   } catch (err) {
     log(`ERROR: integration suite failed: ${err.message}`);
     process.exit(1);

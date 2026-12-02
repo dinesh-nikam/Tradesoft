@@ -1,7 +1,14 @@
 import { Decimal, round4 } from '../decimal.ts';
+import {
+  applyDynamicSlippagePrice,
+  computeDynamicSlippageBps,
+  computeIndiaStatutoryCosts,
+  type TradingSegment,
+} from '../costs/india-statutory-costs.ts';
 import { computeEMA } from '../indicators/ema.ts';
 import { computeRSI } from '../indicators/rsi.ts';
 import { computeSMA } from '../indicators/sma.ts';
+import { classifyRegimes, isRegimeAllowed } from '../regime/classifier.ts';
 import { generateRenko, type RenkoBrickOutput } from '../renko/index.ts';
 import { applySlippage, computeTradeCosts, resolveCosts } from './costs.ts';
 import { computeMetrics } from './metrics.ts';
@@ -28,6 +35,7 @@ interface PreparedBar {
   high: Decimal;
   low: Decimal;
   close: Decimal;
+  volume?: Decimal | undefined;
 }
 
 /**
@@ -61,6 +69,7 @@ function prepareBars(bars: readonly BacktestBar[]): { eligible: PreparedBar[]; o
       throw new RangeError(`Bar ${b.sessionDate} is not a valid OHLC bar`);
     }
     if (close.isZero()) continue;
+    const vol = b.volume !== undefined ? new Decimal(b.volume) : undefined;
     eligible.push({
       bucketStart: new Date(b.bucketStart),
       sessionDate: b.sessionDate,
@@ -68,6 +77,7 @@ function prepareBars(bars: readonly BacktestBar[]): { eligible: PreparedBar[]; o
       high,
       low,
       close,
+      ...(vol !== undefined ? { volume: vol } : {}),
     });
   }
   return { eligible, observed: bars.length };
@@ -194,6 +204,18 @@ function buildSignals(bars: readonly PreparedBar[], config: BacktestConfig): Sig
     for (let i = 0; i < n; i++) if (entries[i] === 'SHORT') entries[i] = null;
   }
 
+  // Causal regime gate: drop entry signals on bars whose causal regime is disallowed.
+  if (config.strategy.allowedRegimes) {
+    const regimes = classifyRegimes(bars, {
+      ...(config.indiaVixSeries ? { indiaVixSeries: config.indiaVixSeries } : {}),
+    });
+    for (let i = 0; i < n; i++) {
+      if (entries[i] !== null && !isRegimeAllowed(regimes[i], config.strategy.allowedRegimes)) {
+        entries[i] = null;
+      }
+    }
+  }
+
   if (exit.type !== 'NONE') {
     for (let i = 0; i < n; i++) exits[i] = evaluateExit(bars, exit, i, config.allowShort === true);
   }
@@ -262,6 +284,41 @@ export function runBacktest(bars: readonly BacktestBar[], config: BacktestConfig
     throw new RangeError('positionSizePct must be within (0, 100]');
   }
   const costs = { ...DEFAULT_COST_CONFIG, ...resolveCosts(config.costs) };
+  const segment: TradingSegment | undefined = config.segment;
+  const dynSlip = config.dynamicSlippage;
+  const computeLegCostTotal = (legSide: LegSide, notional: Decimal): Decimal => {
+    if (segment) {
+      return computeIndiaStatutoryCosts({ segment, side: legSide, notional }).total;
+    }
+    return computeTradeCosts(legSide, notional, costs).total;
+  };
+  const slipFillPrice = (
+    rawPrice: Decimal,
+    side: Side,
+    entry: boolean,
+    orderQty: Decimal,
+    barVolume: Decimal | undefined,
+  ): Decimal => {
+    if (!dynSlip) {
+      return round4(applySlippage(rawPrice, side, entry, costs.slippageBps));
+    }
+    const legSide: LegSide = (side === 'LONG') === entry ? 'BUY' : 'SELL';
+    const { slippageBps } = computeDynamicSlippageBps({
+      baseSlippageBps: dynSlip.baseSlippageBps ?? costs.slippageBps,
+      orderQty,
+      ...(barVolume !== undefined ? { barVolume } : {}),
+      ...(dynSlip.fallbackHalfSpreadBps !== undefined
+        ? { fallbackHalfSpreadBps: dynSlip.fallbackHalfSpreadBps }
+        : {}),
+      ...(dynSlip.impactCoefficientBps !== undefined
+        ? { impactCoefficientBps: dynSlip.impactCoefficientBps }
+        : {}),
+      ...(dynSlip.illiquidFallbackBps !== undefined
+        ? { illiquidFallbackBps: dynSlip.illiquidFallbackBps }
+        : {}),
+    });
+    return round4(applyDynamicSlippagePrice(rawPrice, legSide, slippageBps));
+  };
   const stopLossPct = config.strategy.stopLossPct ? new Decimal(config.strategy.stopLossPct) : null;
   const targetPct = config.strategy.targetPct ? new Decimal(config.strategy.targetPct) : null;
   const maxBars = config.strategy.maxBarsInTrade ?? null;
@@ -286,18 +343,18 @@ export function runBacktest(bars: readonly BacktestBar[], config: BacktestConfig
     reason: BacktestTrade['exitReason'],
   ): void => {
     const p = position!;
-    const exitPrice = round4(applySlippage(rawPrice, p.side, false, costs.slippageBps));
+    const exitPrice = slipFillPrice(rawPrice, p.side, false, p.quantity, bar.volume);
     const legSide: LegSide = p.side === 'LONG' ? 'SELL' : 'BUY';
-    const exitCosts = computeTradeCosts(legSide, p.quantity.times(exitPrice), costs);
+    const exitCostTotal = computeLegCostTotal(legSide, p.quantity.times(exitPrice));
     const grossPnl = exitPrice
       .minus(p.entryPrice)
       .times(p.quantity)
       .times(p.side === 'LONG' ? 1 : -1);
-    const netPnl = grossPnl.minus(p.entryCosts).minus(exitCosts.total);
+    const netPnl = grossPnl.minus(p.entryCosts).minus(exitCostTotal);
     const notional = p.entryPrice.times(p.quantity);
 
-    if (p.side === 'LONG') cash = cash.plus(p.quantity.times(exitPrice)).minus(exitCosts.total);
-    else cash = cash.minus(p.quantity.times(exitPrice)).plus(exitCosts.total);
+    if (p.side === 'LONG') cash = cash.plus(p.quantity.times(exitPrice)).minus(exitCostTotal);
+    else cash = cash.minus(p.quantity.times(exitPrice)).plus(exitCostTotal);
 
     seq++;
     trades.push({
@@ -313,7 +370,7 @@ export function runBacktest(bars: readonly BacktestBar[], config: BacktestConfig
       exitIndex: index,
       quantity: p.quantity,
       grossPnl,
-      costs: p.entryCosts.plus(exitCosts.total),
+      costs: p.entryCosts.plus(exitCostTotal),
       netPnl,
       returnPct: notional.isPositive() ? round4(netPnl.dividedBy(notional).times(HUNDRED)) : new Decimal(0),
       holdingBars: index - p.entryIndex,
@@ -364,24 +421,25 @@ export function runBacktest(bars: readonly BacktestBar[], config: BacktestConfig
       const signalIndex = i - delay;
       const side = signalIndex >= 0 ? signals.entries[signalIndex] : null;
       if (side) {
-        const execPrice = round4(applySlippage(bar.open, side, true, costs.slippageBps));
+        const allocation = lastEquity.times(positionSizePct).dividedBy(HUNDRED);
+        const approxQty = bar.open.isPositive() ? allocation.dividedBy(bar.open).floor() : new Decimal(0);
+        const execPrice = slipFillPrice(bar.open, side, true, approxQty, bar.volume);
         if (execPrice.isPositive()) {
-          const allocation = lastEquity.times(positionSizePct).dividedBy(HUNDRED);
           let quantity = allocation.dividedBy(execPrice).floor();
           const legSide: LegSide = side === 'LONG' ? 'BUY' : 'SELL';
-          let entryCosts = computeTradeCosts(legSide, quantity.times(execPrice), costs);
+          let entryCostTotal = computeLegCostTotal(legSide, quantity.times(execPrice));
           // A long must be affordable in full, including charges.
           while (
             quantity.greaterThan(0) &&
             side === 'LONG' &&
-            quantity.times(execPrice).plus(entryCosts.total).greaterThan(cash)
+            quantity.times(execPrice).plus(entryCostTotal).greaterThan(cash)
           ) {
             quantity = quantity.minus(1);
-            entryCosts = computeTradeCosts(legSide, quantity.times(execPrice), costs);
+            entryCostTotal = computeLegCostTotal(legSide, quantity.times(execPrice));
           }
           if (quantity.greaterThan(0)) {
-            if (side === 'LONG') cash = cash.minus(quantity.times(execPrice)).minus(entryCosts.total);
-            else cash = cash.plus(quantity.times(execPrice)).minus(entryCosts.total);
+            if (side === 'LONG') cash = cash.minus(quantity.times(execPrice)).minus(entryCostTotal);
+            else cash = cash.plus(quantity.times(execPrice)).minus(entryCostTotal);
 
             const stopPrice = stopLossPct
               ? round4(
@@ -405,7 +463,7 @@ export function runBacktest(bars: readonly BacktestBar[], config: BacktestConfig
               entryIndex: i,
               entryBucket: bar.bucketStart,
               entrySessionDate: bar.sessionDate,
-              entryCosts: entryCosts.total,
+              entryCosts: entryCostTotal,
               stopPrice,
               targetPrice,
               entryReason: `${config.strategy.entry.type}/${

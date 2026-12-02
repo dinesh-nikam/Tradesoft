@@ -46,7 +46,7 @@ export const pendingApprovalItem = z.object({
   maxLossEstimate: decimals.turnover,
   riskBadges: z.array(riskBadge).max(32),
   expiresAt: instant,
-  rawTrace: z.record(z.unknown()),
+  rawTrace: z.record(z.string(), z.unknown()),
 });
 export type PendingApprovalItem = z.infer<typeof pendingApprovalItem>;
 

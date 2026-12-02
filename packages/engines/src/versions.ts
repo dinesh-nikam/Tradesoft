@@ -9,3 +9,6 @@ export const TIMEFRAME_ENGINE_VERSION = 'timeframe/v1';
 export const STATS_52W_VERSION = 'stats52w/v1';
 export const BACKTEST_VERSION = 'backtest/v1';
 export const RESEARCH_VERSION = 'research/v1';
+export const REGIME_ENGINE_VERSION = 'regime/v1';
+export const WFO_ENGINE_VERSION = 'wfo/v1';
+export const COSTS_ENGINE_VERSION = 'in-costs/2026-v1';

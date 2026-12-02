@@ -11,6 +11,7 @@
     "@tradesoft/db": "workspace:*",
     "@tradesoft/domain": "workspace:*",
     "@tradesoft/engines": "workspace:*",
+    "@tradesoft/execution": "workspace:*",
     "@tradesoft/observability": "workspace:*",
     "fastify": "5.12.8",
     "pg": "8.23.1",

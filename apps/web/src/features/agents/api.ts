@@ -1,4 +1,11 @@
-import type { CreateAgentWorkflowInput } from '@tradesoft/contracts';
+import type {
+  CreateAgentWorkflowInput,
+  DailyAttributionSummary,
+  KillSwitchRecord,
+  StrategyDeploymentRecord,
+  StrategyLifecycleStage,
+  TradeAttributionRecord,
+} from '@tradesoft/contracts';
 import type { Api } from '../../lib/api.ts';
 import type {
   Agent,
@@ -138,4 +145,245 @@ async function getAiUsageTotalsFromPage(api: Api, path: string): Promise<AiUsage
     cost,
     currency,
   };
+}
+
+export interface ExecutionFunnelData {
+  deployments: StrategyDeploymentRecord[];
+  dailyAttribution: DailyAttributionSummary[];
+  recentAttributions: TradeAttributionRecord[];
+  stageCounts: Record<string, number>;
+  activeKillSwitches: KillSwitchRecord[];
+}
+
+export function getExecutionFunnel(api: Api): Promise<ExecutionFunnelData> {
+  return api.request<ExecutionFunnelData>('GET', '/execution/funnel');
+}
+
+export function transitionStrategyDeployment(
+  api: Api,
+  deploymentId: string,
+  targetStage: StrategyLifecycleStage,
+  reason: string,
+): Promise<StrategyDeploymentRecord> {
+  return api.request<StrategyDeploymentRecord>(
+    'POST',
+    `/execution/deployments/${encodeURIComponent(deploymentId)}/transition`,
+    { targetStage, reason },
+  );
+}
+
+export function engageEmergencyKillSwitch(
+  api: Api,
+  reason: string,
+  scope: 'GLOBAL' | 'PRINCIPAL' | 'STRATEGY' = 'GLOBAL',
+  strategyId?: string,
+): Promise<KillSwitchRecord> {
+  return api.request<KillSwitchRecord>('POST', '/execution/kill-switches/engage', {
+    scope,
+    ...(strategyId ? { strategyId } : {}),
+    reason,
+    confirmEmergencyHalt: true,
+  });
+}
+
+export function disengageEmergencyKillSwitch(
+  api: Api,
+  killSwitchId: string,
+  reason: string,
+): Promise<KillSwitchRecord> {
+  return api.request<KillSwitchRecord>(
+    'POST',
+    `/execution/kill-switches/${encodeURIComponent(killSwitchId)}/disengage`,
+    { reason },
+  );
+}
+
+export function triggerDailyAttribution(
+  api: Api,
+  sessionDate?: string,
+): Promise<{ sessionDate: string; attributedCount: number }> {
+  return api.request<{ sessionDate: string; attributedCount: number }>(
+    'POST',
+    '/execution/attribution/run',
+    sessionDate ? { sessionDate } : {},
+  );
+}
+
+export interface LiveL1QuoteView {
+  instrumentId: string;
+  bidPrice: string;
+  askPrice: string;
+  bidSize: string;
+  askSize: string;
+  lastPrice: string;
+  barVolume?: string;
+  timestamp: string;
+}
+
+export interface LiveShadowOrderView {
+  shadowOrderId: string;
+  deploymentId: string;
+  strategyCode: string;
+  instrumentId: string;
+  symbol: string;
+  exchange: string;
+  side: string;
+  orderType: string;
+  quantity: string;
+  arrivalPrice: string;
+  l1BidPrice: string;
+  l1AskPrice: string;
+  simulatedFillPrice: string;
+  slippageBps: string;
+  assumedSlippageBps: string;
+  implementationShortfall: string;
+  signalParityMatched: boolean;
+  status: string;
+  sessionDate: string;
+  createdAt: string;
+}
+
+export interface LiveShadowPositionView {
+  principalId: string;
+  instrumentId: string;
+  productType: string;
+  netQty: string;
+  buyQty: string;
+  sellQty: string;
+  avgBuyPrice: string;
+  avgSellPrice: string;
+  realizedPnl: string;
+  lastPrice: string | null;
+  marketValue: string | null;
+  unrealizedPnl: string;
+  updatedAt: string;
+}
+
+export interface LiveExecutionStatus {
+  executionMode: 'SHADOW' | 'CANARY' | 'LIVE';
+  liveBrokerConfigured?: boolean;
+  brokerAdapterId?: string;
+  health: {
+    connected: boolean;
+    lastEventAt: string | null;
+    errorCount: number;
+  };
+  metrics: {
+    ticksReceived: number;
+    barsReceived: number;
+    gapsDetected: number;
+    reconnectAttempts: number;
+    streamErrors: number;
+    lastHeartbeatAt: string | null;
+    lastBarAt: string | null;
+  };
+  quotes: LiveL1QuoteView[];
+  positions: LiveShadowPositionView[];
+  totalUnrealizedPnl: string;
+  totalRealizedPnl: string;
+  recentEvents: Array<{ at: string; kind: string; summary: string }>;
+  recentShadowOrders: LiveShadowOrderView[];
+  lastPremarketCheck?: {
+    ready: boolean;
+    egressIp: string;
+    reason: string | null;
+    checkedAt: string;
+  } | null;
+  lastReconciliation?: {
+    driftDetected: boolean;
+    warnings: string[];
+    killSwitchEngaged: boolean;
+    checkedAt: string;
+  } | null;
+  latestBrokerSession?: {
+    brokerAdapterId: string;
+    sessionDate: string;
+    egressIp: string;
+    status: 'READY' | 'FAILED' | 'STALE';
+    verifiedAt: string;
+    errorMessage: string | null;
+  } | null;
+}
+
+export function getLiveExecutionStatus(api: Api): Promise<LiveExecutionStatus> {
+  return api.request<LiveExecutionStatus>('GET', '/execution/live/status');
+}
+
+export function injectShadowQuote(
+  api: Api,
+  input: {
+    instrumentId: string;
+    bidPrice: string;
+    askPrice: string;
+    lastPrice: string;
+    bidSize?: string;
+    askSize?: string;
+  },
+): Promise<LiveL1QuoteView> {
+  return api.request<LiveL1QuoteView>('POST', '/execution/live/quotes', input);
+}
+
+export function placeShadowDeskOrder(
+  api: Api,
+  input: {
+    instrumentId: string;
+    exchange: 'NSE' | 'BSE' | 'NFO' | 'MCX' | 'NCDEX';
+    side: 'BUY' | 'SELL';
+    orderType: 'MARKET' | 'LIMIT';
+    productType: 'MIS' | 'NRML' | 'CNC';
+    quantity: string;
+    limitPrice?: string;
+    deploymentId?: string;
+  },
+): Promise<{
+  executionMode: 'SHADOW' | 'CANARY' | 'LIVE';
+  order: { orderId: string; status: string; averageFillPrice: string | null };
+  metrics: { simulatedFillPrice: string; slippageBps: string; implementationShortfall: string } | null;
+}> {
+  return api.request('POST', '/execution/shadow/orders', input);
+}
+
+export function placeLiveBrokerOrder(
+  api: Api,
+  input: {
+    instrumentId: string;
+    exchange: 'NSE' | 'BSE' | 'NFO' | 'MCX' | 'NCDEX';
+    side: 'BUY' | 'SELL';
+    orderType: 'MARKET' | 'LIMIT';
+    productType: 'MIS' | 'NRML' | 'CNC';
+    quantity: string;
+    limitPrice?: string;
+    deploymentId?: string;
+  },
+): Promise<{
+  executionMode: 'SHADOW' | 'CANARY' | 'LIVE';
+  order: { orderId: string; brokerOrderId: string | null; status: string };
+}> {
+  return api.request('POST', '/execution/live/orders', input);
+}
+
+export function verifyPremarketReadiness(
+  api: Api,
+  sessionDate?: string,
+): Promise<{ ready: boolean; egressIp: string; reason: string | null; checkedAt: string }> {
+  return api.request('POST', '/execution/premarket/verify', sessionDate ? { sessionDate } : {});
+}
+
+export function triggerPositionReconciliation(
+  api: Api,
+): Promise<{ driftDetected: boolean; warnings: string[]; killSwitchEngaged: boolean; checkedAt: string }> {
+  return api.request('POST', '/execution/reconcile', {});
+}
+
+export function getKiteLoginUrl(
+  api: Api,
+): Promise<{ configured: boolean; connected: boolean; loginUrl: string | null }> {
+  return api.request('GET', '/execution/kite/login-url');
+}
+
+export function exchangeKiteSession(
+  api: Api,
+  input: { requestToken?: string; callbackUrl?: string },
+): Promise<{ ok: true; userId: string; loginTime: string }> {
+  return api.request('POST', '/execution/kite/session', input);
 }

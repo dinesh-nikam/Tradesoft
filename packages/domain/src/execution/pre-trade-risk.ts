@@ -1,7 +1,8 @@
 // Synchronous pre-trade risk firewall. Pure, zero I/O, decimal.js only.
-// Enforces 7 hard circuit breakers before any broker dispatch.
+// Enforces 6 hard circuit breakers before any broker dispatch.
 import { Decimal } from 'decimal.js';
 import type {
+  DecimalString,
   PlaceOrderRequest,
   RiskPolicyConfig,
   RiskViolation,
@@ -41,11 +42,15 @@ export interface PreTradeRiskInput {
 }
 
 export interface PreTradeRiskResult extends RiskCheckResult {
-  computedMetrics: Record<string, string | null>;
+  computedMetrics: Record<string, DecimalString | null>;
 }
 
 function D(v: string | null | undefined): Decimal {
   return new Decimal(v ?? '0');
+}
+
+function decStr(v: Decimal | string): DecimalString {
+  return (typeof v === 'string' ? v : v.toString()) as DecimalString;
 }
 
 function violation(
@@ -58,8 +63,8 @@ function violation(
     rule,
     message,
     severity: 'HARD',
-    observed,
-    limit,
+    observed: observed === null ? null : (observed as DecimalString),
+    limit: limit === null ? null : (limit as DecimalString),
   };
 }
 
@@ -70,10 +75,11 @@ function isKillSwitchActive(ks: KillSwitchRecord, intent: PlaceOrderRequest): bo
   if (ks.scope === 'STRATEGY') return ks.strategyId === (intent.strategyId ?? null);
   return false;
 }
+
 export function evaluatePreTradeRisk(input: PreTradeRiskInput): PreTradeRiskResult {
   const { intent, policy, killSwitches, instrumentMeta, currentPosition, openOrders, dailyPnl } = input;
   const violations: RiskViolation[] = [];
-  const metrics: Record<string, string | null> = {};
+  const metrics: Record<string, DecimalString | null> = {};
 
   const quantity = D(intent.quantity);
   const referenceLtp = D(intent.referenceLtp);
@@ -82,8 +88,8 @@ export function evaluatePreTradeRisk(input: PreTradeRiskInput): PreTradeRiskResu
   // Effective notional: limit price for LIMIT/SL, reference LTP otherwise.
   const effectivePrice = limitPrice ?? referenceLtp;
   const effectiveNotional = quantity.mul(effectivePrice);
-  metrics.effectiveNotional = effectiveNotional.toString();
-  metrics.effectivePrice = effectivePrice.toString();
+  metrics.effectiveNotional = decStr(effectiveNotional);
+  metrics.effectivePrice = decStr(effectivePrice);
 
   // ---- Breaker 1: Kill-switch halt + daily loss ----
   for (const ks of killSwitches) {
@@ -95,19 +101,86 @@ export function evaluatePreTradeRisk(input: PreTradeRiskInput): PreTradeRiskResu
     }
   }
   const totalPnl = D(dailyPnl.realizedPnl).plus(D(dailyPnl.unrealizedPnl));
+  metrics.totalDailyPnl = decStr(totalPnl);
+  if (totalPnl.lte(D(policy.maxDailyLoss).negated())) {
+    violations.push(
+      violation(
+        'MAX_DAILY_LOSS',
+        `Daily loss ${totalPnl} exceeds limit ${D(policy.maxDailyLoss).negated()}`,
+        totalPnl.toString(),
+        D(policy.maxDailyLoss).negated().toString(),
+      ),
+    );
+  }
+
+  // ---- Breaker 2: Instrument & lot integrity ----
+  if (instrumentMeta.status !== 'ACTIVE') {
+    violations.push(
+      violation('INSTRUMENT_NOT_ACTIVE', `Instrument status is ${instrumentMeta.status}`, null, null),
+    );
+  }
+  if (!policy.allowedExchanges.includes(intent.exchange as ExchangeSegment)) {
+    violations.push(
+      violation(
+        'EXCHANGE_NOT_ALLOWED',
+        `Exchange ${intent.exchange} is not in allowed list (${policy.allowedExchanges.join(',')})`,
+        null,
+        null,
+      ),
+    );
+  }
+  const lotSize = D(instrumentMeta.lotSize);
+  if (lotSize.lte(0) || !quantity.mod(lotSize).isZero()) {
+    violations.push(
+      violation(
+        'LOT_MISMATCH',
+        `Quantity ${quantity} is not a multiple of lot size ${lotSize}`,
+        quantity.toString(),
+        lotSize.toString(),
+      ),
+    );
+  }
+
+  // ---- Breaker 3: Max single-order quantity & notional ----
+  if (quantity.gt(D(policy.maxOrderQty))) {
+    violations.push(
+      violation(
+        'MAX_ORDER_QTY',
+        `Quantity ${quantity} exceeds max ${policy.maxOrderQty}`,
+        quantity.toString(),
+        policy.maxOrderQty,
+      ),
+    );
+  }
+  if (effectiveNotional.gt(D(policy.maxOrderNotional))) {
+    violations.push(
+      violation(
+        'MAX_ORDER_NOTIONAL',
+        `Notional ${effectiveNotional} exceeds max ${policy.maxOrderNotional}`,
+        effectiveNotional.toString(),
+        policy.maxOrderNotional,
+      ),
+    );
+  }
+
   // ---- Breaker 4: Fat-finger LTP collar + options market-order ban ----
   if ((intent.orderType === 'LIMIT' || intent.orderType === 'SL') && limitPrice != null) {
     const deviation = limitPrice.minus(referenceLtp).abs().div(referenceLtp).mul(10000);
-    metrics.priceDeviationBps = deviation.toString();
+    metrics.priceDeviationBps = decStr(deviation);
     if (deviation.gt(D(policy.maxPriceDeviationBps))) {
       violations.push(
-        violation('PRICE_COLLAR', `Price deviation ${deviation} bps exceeds max ${policy.maxPriceDeviationBps} bps`, deviation.toString(), policy.maxPriceDeviationBps),
+        violation(
+          'PRICE_COLLAR',
+          `Price deviation ${deviation} bps exceeds max ${policy.maxPriceDeviationBps} bps`,
+          deviation.toString(),
+          policy.maxPriceDeviationBps,
+        ),
       );
     }
   }
   if (intent.exchange === 'NFO' && intent.orderType === 'MARKET' && !policy.allowMarketOrdersOnDerivatives) {
     violations.push(
-      violation('DERIVATIVE_MARKET_ORDER', 'Market orders on NFO derivatives are disabled', 'MARKET', 'LIMIT/SL'),
+      violation('DERIVATIVE_MARKET_ORDER', 'Market orders on NFO derivatives are disabled', null, null),
     );
   }
 
@@ -116,19 +189,96 @@ export function evaluatePreTradeRisk(input: PreTradeRiskInput): PreTradeRiskResu
   const signedIntent = intent.side === 'BUY' ? quantity : quantity.negated();
   let projectedNet = currentNet.plus(signedIntent);
   for (const oo of openOrders) {
-    if (oo.instrumentId === intent.instrumentId && oo.status !== 'FILLED' && oo.status !== 'CANCELLED') {
+    if (
+      oo.instrumentId === intent.instrumentId &&
+      oo.status !== 'FILLED' &&
+      oo.status !== 'CANCELLED' &&
+      oo.status !== 'EXPIRED' &&
+      oo.status !== 'BROKER_REJECTED' &&
+      oo.status !== 'RISK_REJECTED'
+    ) {
       const ooQty = D(oo.remainingQuantity);
-      projectedNet = projectedNet.plus(intent.side === 'BUY' ? ooQty : ooQty.negated());
+      projectedNet = projectedNet.plus(oo.side === 'BUY' ? ooQty : ooQty.negated());
     }
   }
-  metrics.projectedNetPositionQty = projectedNet.toString();
+  metrics.projectedNetPositionQty = decStr(projectedNet);
   if (projectedNet.abs().gt(D(policy.maxPositionQty))) {
     violations.push(
-      violation('MAX_POSITION_QTY', `Projected position ${projectedNet.abs()} exceeds max ${policy.maxPositionQty}`, projectedNet.abs().toString(), policy.maxPositionQty),
+      violation(
+        'MAX_POSITION_QTY',
+        `Projected position ${projectedNet.abs()} exceeds max ${policy.maxPositionQty}`,
+        projectedNet.abs().toString(),
+        policy.maxPositionQty,
+      ),
     );
   }
   const projectedUnderlyingNotional = effectiveNotional.abs();
-  metrics.projectedUnderlyingNotional = projectedUnderlyingNotional.toString();
+  metrics.projectedUnderlyingNotional = decStr(projectedUnderlyingNotional);
+  if (projectedUnderlyingNotional.gt(D(policy.maxUnderlyingNotional))) {
+    violations.push(
+      violation(
+        'MAX_UNDERLYING_NOTIONAL',
+        `Underlying notional ${projectedUnderlyingNotional} exceeds max ${policy.maxUnderlyingNotional}`,
+        projectedUnderlyingNotional.toString(),
+        policy.maxUnderlyingNotional,
+      ),
+    );
+  }
+
+  // ---- Breaker 6: Open order velocity & self-trade prevention ----
+  const workingOrders = openOrders.filter(
+    (oo) =>
+      oo.instrumentId === intent.instrumentId &&
+      oo.status !== 'FILLED' &&
+      oo.status !== 'CANCELLED' &&
+      oo.status !== 'EXPIRED' &&
+      oo.status !== 'BROKER_REJECTED' &&
+      oo.status !== 'RISK_REJECTED',
+  );
+  metrics.workingOrderCount = decStr(String(workingOrders.length));
+  if (workingOrders.length >= policy.maxOpenOrdersPerInstrument) {
+    violations.push(
+      violation(
+        'MAX_OPEN_ORDERS',
+        `Working orders ${workingOrders.length} >= max ${policy.maxOpenOrdersPerInstrument}`,
+        String(workingOrders.length),
+        String(policy.maxOpenOrdersPerInstrument),
+      ),
+    );
+  }
+  if (limitPrice != null) {
+    for (const oo of workingOrders) {
+      if (oo.orderType !== 'LIMIT' || oo.limitPrice == null) continue;
+      const restingPrice = D(oo.limitPrice);
+      if (intent.side === 'BUY' && oo.side === 'SELL' && limitPrice.gte(restingPrice)) {
+        violations.push(
+          violation(
+            'SELF_TRADE',
+            `BUY limit ${limitPrice} crosses resting SELL limit ${restingPrice}`,
+            limitPrice.toString(),
+            restingPrice.toString(),
+          ),
+        );
+        break;
+      }
+      if (intent.side === 'SELL' && oo.side === 'BUY' && limitPrice.lte(restingPrice)) {
+        violations.push(
+          violation(
+            'SELF_TRADE',
+            `SELL limit ${limitPrice} crosses resting BUY limit ${restingPrice}`,
+            limitPrice.toString(),
+            restingPrice.toString(),
+          ),
+        );
+        break;
+      }
+    }
+  }
+
+  const approved = violations.length === 0;
+  return { approved, violations, computedMetrics: metrics };
+}
+
 /**
  * Evaluates all basket legs sequentially against a cumulative projected exposure
  * accumulator. If leg k fails, the entire basket is rejected before leg 0 is submitted.
@@ -162,87 +312,16 @@ export function evaluateBasketPreTradeRisk(
     }
   }
 
-  // Check cumulative notional against policy.
   if (cumulativeNotional.gt(D(baseInput.policy.maxOrderNotional))) {
     allViolations.push(
-      violation('BASKET_CUMULATIVE_NOTIONAL', `Basket cumulative notional ${cumulativeNotional} exceeds max ${baseInput.policy.maxOrderNotional}`, cumulativeNotional.toString(), baseInput.policy.maxOrderNotional),
+      violation(
+        'BASKET_CUMULATIVE_NOTIONAL',
+        `Basket cumulative notional ${cumulativeNotional} exceeds max ${baseInput.policy.maxOrderNotional}`,
+        cumulativeNotional.toString(),
+        baseInput.policy.maxOrderNotional,
+      ),
     );
   }
 
   return { approved: allViolations.length === 0, violations: allViolations, perLeg };
 }
-  if (projectedUnderlyingNotional.gt(D(policy.maxUnderlyingNotional))) {
-    violations.push(
-      violation('MAX_UNDERLYING_NOTIONAL', `Underlying notional ${projectedUnderlyingNotional} exceeds max ${policy.maxUnderlyingNotional}`, projectedUnderlyingNotional.toString(), policy.maxUnderlyingNotional),
-    );
-  }
-
-  // ---- Breaker 6: Open order velocity & self-trade prevention ----
-  const workingOrders = openOrders.filter(
-    (oo) => oo.instrumentId === intent.instrumentId && oo.status !== 'FILLED' && oo.status !== 'CANCELLED' && oo.status !== 'EXPIRED' && oo.status !== 'BROKER_REJECTED' && oo.status !== 'RISK_REJECTED',
-  );
-  metrics.workingOrderCount = String(workingOrders.length);
-  if (workingOrders.length >= policy.maxOpenOrdersPerInstrument) {
-    violations.push(
-      violation('MAX_OPEN_ORDERS', `Working orders ${workingOrders.length} >= max ${policy.maxOpenOrdersPerInstrument}`, String(workingOrders.length), String(policy.maxOpenOrdersPerInstrument)),
-    );
-  }
-  if (limitPrice != null) {
-    for (const oo of workingOrders) {
-      if (oo.orderType !== 'LIMIT' || oo.limitPrice == null) continue;
-      const restingPrice = D(oo.limitPrice);
-      if (intent.side === 'BUY' && oo.side === 'SELL' && limitPrice.gte(restingPrice)) {
-        violations.push(violation('SELF_TRADE', `BUY limit ${limitPrice} crosses resting SELL limit ${restingPrice}`, limitPrice.toString(), restingPrice.toString()));
-        break;
-      }
-      if (intent.side === 'SELL' && oo.side === 'BUY' && limitPrice.lte(restingPrice)) {
-        violations.push(violation('SELF_TRADE', `SELL limit ${limitPrice} crosses resting BUY limit ${restingPrice}`, limitPrice.toString(), restingPrice.toString()));
-        break;
-      }
-    }
-  }
-
-  const approved = violations.length === 0;
-  return { approved, violations, computedMetrics: metrics };
-}
-  metrics.totalDailyPnl = totalPnl.toString();
-  if (totalPnl.lte(D(policy.maxDailyLoss).negated())) {
-    violations.push(
-      violation(
-        'MAX_DAILY_LOSS',
-        `Daily loss ${totalPnl} exceeds limit ${D(policy.maxDailyLoss).negated()}`,
-        totalPnl.toString(),
-        D(policy.maxDailyLoss).negated().toString(),
-      ),
-    );
-  }
-
-  // ---- Breaker 2: Instrument & lot integrity ----
-  if (instrumentMeta.status !== 'ACTIVE') {
-    violations.push(
-      violation('INSTRUMENT_NOT_ACTIVE', `Instrument status is ${instrumentMeta.status}`, instrumentMeta.status, 'ACTIVE'),
-    );
-  }
-  if (!policy.allowedExchanges.includes(intent.exchange as ExchangeSegment)) {
-    violations.push(
-      violation('EXCHANGE_NOT_ALLOWED', `Exchange ${intent.exchange} is not in allowed list`, intent.exchange, policy.allowedExchanges.join(',')),
-    );
-  }
-  const lotSize = D(instrumentMeta.lotSize);
-  if (!quantity.mod(lotSize).isZero()) {
-    violations.push(
-      violation('LOT_MISMATCH', `Quantity ${quantity} is not a multiple of lot size ${lotSize}`, quantity.toString(), lotSize.toString()),
-    );
-  }
-
-  // ---- Breaker 3: Max single-order quantity & notional ----
-  if (quantity.gt(D(policy.maxOrderQty))) {
-    violations.push(
-      violation('MAX_ORDER_QTY', `Quantity ${quantity} exceeds max ${policy.maxOrderQty}`, quantity.toString(), policy.maxOrderQty),
-    );
-  }
-  if (effectiveNotional.gt(D(policy.maxOrderNotional))) {
-    violations.push(
-      violation('MAX_ORDER_NOTIONAL', `Notional ${effectiveNotional} exceeds max ${policy.maxOrderNotional}`, effectiveNotional.toString(), policy.maxOrderNotional),
-    );
-  }

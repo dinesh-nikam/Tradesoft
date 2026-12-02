@@ -1,8 +1,26 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { generateKeyPairSync } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { exitOnConfigError, loadConfig, type LoadedConfig } from '@tradesoft/config';
-import { createKeyring, HEAD_MIGRATION_VERSION, pollRevocations, RevocationSet } from '@tradesoft/db';
+import {
+  createKeyring,
+  HEAD_MIGRATION_VERSION,
+  KiteMarketDataAdapter,
+  parseKiteTokenMap,
+  pollRevocations,
+  RevocationSet,
+} from '@tradesoft/db';
+import {
+  createIpifyLookup,
+  ExchangeTokenBucketRateLimiter,
+  KiteConnectBrokerAdapter,
+  LiveShadowCoordinator,
+  PositionReconciliationService,
+  PreMarketReadinessService,
+  StaticIpVerifier,
+} from '@tradesoft/execution';
 import { createLogger } from '@tradesoft/observability';
 import service from '../service.mjs';
 import { buildApp } from './app.ts';
@@ -23,7 +41,8 @@ for (const key of [
   'MFA_ENCRYPTION_KEY',
   'CURSOR_SECRET',
   'OPS_METRICS_TOKEN',
-]) delete shellEnv[key];
+])
+  delete shellEnv[key];
 
 let loaded: LoadedConfig;
 try {
@@ -113,6 +132,83 @@ const poll = async () => {
 await poll();
 setInterval(() => void poll(), 30_000);
 
+const candidateWebDistDir = fileURLToPath(new URL('../../web/dist', import.meta.url));
+const webDistDir = existsSync(path.join(candidateWebDistDir, 'index.html')) ? candidateWebDistDir : undefined;
+
+const kiteApiKey = secrets.KITE_API_KEY?.reveal() ?? secrets.BROKER_API_KEY?.reveal();
+const kiteAccessToken = secrets.KITE_ACCESS_TOKEN?.reveal();
+const kiteApiSecret = secrets.KITE_API_SECRET ?? secrets.BROKER_API_SECRET;
+const kiteTotpSecret = secrets.KITE_TOTP_SECRET ?? secrets.BROKER_TOTP_SEED;
+const tokenMap = parseKiteTokenMap(config.KITE_TOKEN_MAP);
+const defaultTokens = (config.KITE_TOKENS ?? '')
+  .split(',')
+  .map((s) => Number(s.trim()))
+  .filter((n) => Number.isInteger(n) && n > 0);
+
+const kiteBroker = kiteApiKey
+  ? new KiteConnectBrokerAdapter({
+      apiKey: kiteApiKey,
+      accessToken: kiteAccessToken,
+      apiSecret: kiteApiSecret,
+      dbPool: pool,
+    })
+  : undefined;
+const ipVerifier = new StaticIpVerifier(config.APPROVED_STATIC_IP, createIpifyLookup());
+const readinessService = kiteBroker
+  ? new PreMarketReadinessService({
+      ipVerifier,
+      authHealth: kiteBroker,
+      totpSecret: kiteTotpSecret,
+    })
+  : undefined;
+const reconciliationService = kiteBroker
+  ? new PositionReconciliationService({ broker: kiteBroker, dbPool: pool })
+  : undefined;
+const rateLimiter = new ExchangeTokenBucketRateLimiter(config.ALGO_RATE_LIMIT_OPS);
+
+const executionRuntimeRef: { current?: LiveShadowCoordinator } = {};
+const kiteAdapter = kiteApiKey
+  ? new KiteMarketDataAdapter({
+      apiKey: kiteApiKey,
+      accessToken: kiteAccessToken,
+      dbPool: pool,
+      tokenMap,
+      defaultTokens,
+      persistBars: true,
+      onTickQuote: (quote) => {
+        executionRuntimeRef.current?.ingestQuote(quote);
+      },
+      onOrderUpdate: async (update) => {
+        await executionRuntimeRef.current?.handleBrokerOrderUpdate(update);
+      },
+      log: {
+        info: (...args) => log.info({ args }, 'kite stream'),
+        warn: (...args) => log.warn({ args }, 'kite stream'),
+        error: (...args) => log.error({ args }, 'kite stream'),
+        debug: (...args) => log.debug({ args }, 'kite stream'),
+      },
+    })
+  : undefined;
+
+const executionRuntime = new LiveShadowCoordinator({
+  executionMode: config.OMS_EXECUTION_MODE,
+  dbPool: pool,
+  marketData: kiteAdapter,
+  liveBroker: kiteBroker,
+  kiteAuth: kiteBroker,
+  onKiteAccessToken: (token) => {
+    kiteAdapter?.setAccessToken(token);
+  },
+  ipVerifier,
+  readinessService,
+  reconciliationService,
+  rateLimiter,
+  postbackSecret: kiteApiSecret,
+  requireStaticIpVerification: config.OMS_EXECUTION_MODE !== 'SHADOW',
+  defaultAlgoId: config.OMS_EXECUTION_MODE === 'SHADOW' ? 'TS-SHADOW-V1' : 'TS-ALGO-V1',
+});
+executionRuntimeRef.current = executionRuntime;
+
 const app = buildApp(
   {
     pool,
@@ -130,15 +226,61 @@ const app = buildApp(
     opsMetricsToken: secrets.OPS_METRICS_TOKEN?.reveal(),
     buildSha: config.BUILD_SHA,
     schemaHeadVersion: HEAD_MIGRATION_VERSION,
+    webDistDir,
+    executionRuntime,
+    executionMode: config.OMS_EXECUTION_MODE,
     isReady: async () =>
       revocations.lastPollAt !== null && pollFailures < 5 && (await pool.query('select 1')).rowCount === 1,
   },
   { logger: log, trustProxyHops: config.TRUST_PROXY_HOPS, bodyLimit: config.HTTP_BODY_LIMIT_BYTES },
 );
 await app.listen({ port: config.PORT, host: '0.0.0.0' });
-log.info({ port: config.PORT }, 'api started');
+log.info({ port: config.PORT, omsExecutionMode: config.OMS_EXECUTION_MODE }, 'api started');
+
+if (config.LIVE_FEED_ENABLED && kiteAdapter) {
+  executionRuntime
+    .startStream({
+      instrumentIds: [],
+      timeframes: [config.LIVE_FEED_TIMEFRAME],
+      mode: 'realtime',
+    })
+    .catch((err) => log.error({ err }, 'failed to start Kite MarketDataPort stream'));
+}
+
+if (kiteBroker?.hasAccessToken()) {
+  executionRuntime
+    .syncPortfolioHoldings()
+    .then((snap) =>
+      log.info(
+        { equityCount: snap.equityCount, mfCount: snap.mfCount },
+        'initial read-only Kite holdings sync complete',
+      ),
+    )
+    .catch((err) => log.warn({ err }, 'initial read-only Kite holdings sync skipped'));
+}
+
+if (config.OMS_EXECUTION_MODE !== 'SHADOW' && kiteBroker) {
+  pool
+    .query<{ id: string }>(
+      `select u.id::text as id
+         from iam.app_user u
+         join iam.user_role ur on ur.user_id = u.id
+         join iam.role r on r.id = ur.role_id
+        where u.status = 'ACTIVE' and r.code = 'ADMIN'
+        order by u.created_at asc
+        limit 1`,
+    )
+    .then((res) => {
+      const operatorId = res.rows[0]?.id;
+      if (operatorId) executionRuntime.startReconciliationLoop(operatorId, 15_000);
+    })
+    .catch((err) => log.error({ err }, 'failed to resolve operator id for 15s position reconciliation'));
+}
+
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
+    executionRuntime.stopReconciliationLoop();
+    executionRuntime.stopStream();
     void app.close().then(() => pool.end());
   });
 }

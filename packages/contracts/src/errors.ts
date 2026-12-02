@@ -201,7 +201,7 @@ export const ERROR_CATALOGUE = {
   USER_NOT_FOUND: { status: 404, title: 'Unknown user' },
   ROLE_NOT_FOUND: { status: 404, title: 'Unknown role' },
   ROLE_BUILTIN_IMMUTABLE: { status: 403, title: 'Built-in roles cannot be deleted' },
-BACKTEST_SWEEP_STATE_INVALID: { status: 409, title: 'Backtest sweep state invalid' },
+  BACKTEST_SWEEP_STATE_INVALID: { status: 409, title: 'Backtest sweep state invalid' },
 } as const satisfies Record<string, { status: number; title: string }>;
 
 export type ErrorCode = keyof typeof ERROR_CATALOGUE;

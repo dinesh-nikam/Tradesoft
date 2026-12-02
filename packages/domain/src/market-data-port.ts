@@ -1,4 +1,4 @@
-import type { Decimal } from './values.ts';
+import { Decimal } from 'decimal.js';
 
 /**
  * MarketDataPort (03 §1): the live/historical bar subscription port.
@@ -25,7 +25,13 @@ export interface StreamBar {
 export type BarStreamEvent =
   | { readonly kind: 'bar'; readonly bar: StreamBar }
   | { readonly kind: 'heartbeat'; readonly at: string }
-  | { readonly kind: 'gap_detected'; readonly instrumentId: string; readonly timeframe: string; readonly expectedAt: string; readonly lastAt: string | null }
+  | {
+      readonly kind: 'gap_detected';
+      readonly instrumentId: string;
+      readonly timeframe: string;
+      readonly expectedAt: string;
+      readonly lastAt: string | null;
+    }
   | { readonly kind: 'reconnecting'; readonly attempt: number }
   | { readonly kind: 'error'; readonly code: string; readonly message: string; readonly fatal: boolean };
 
@@ -73,14 +79,24 @@ export function validateStreamBar(bar: StreamBar, previousClose: string | null):
   const close = new Decimal(bar.close);
   const volume = new Decimal(bar.volume);
 
-  for (const [name, value] of [['open', open], ['high', high], ['low', low], ['close', close], ['volume', volume]]) {
+  const fields: ReadonlyArray<readonly [string, Decimal]> = [
+    ['open', open],
+    ['high', high],
+    ['low', low],
+    ['close', close],
+    ['volume', volume],
+  ];
+  for (const [name, value] of fields) {
     if (!value.isFinite()) return { valid: false, code: 'NON_FINITE', message: `${name} is not finite` };
-    if (value.isNegative() || value.isZero()) return { valid: false, code: 'NON_POSITIVE', message: `${name} must be positive` };
+    if (value.isNegative() || value.isZero())
+      return { valid: false, code: 'NON_POSITIVE', message: `${name} must be positive` };
   }
 
   if (high.lessThan(low)) return { valid: false, code: 'OHLC_INVALID', message: 'high < low' };
-  if (high.lessThan(open) || high.lessThan(close)) return { valid: false, code: 'OHLC_INVALID', message: 'high below open or close' };
-  if (low.greaterThan(open) || low.greaterThan(close)) return { valid: false, code: 'OHLC_INVALID', message: 'low above open or close' };
+  if (high.lessThan(open) || high.lessThan(close))
+    return { valid: false, code: 'OHLC_INVALID', message: 'high below open or close' };
+  if (low.greaterThan(open) || low.greaterThan(close))
+    return { valid: false, code: 'OHLC_INVALID', message: 'low above open or close' };
 
   // Gap detection hint: when a previous close exists, the next open should be reasonably close.
   // This is advisory only; the caller decides whether to emit gap_detected.
@@ -90,7 +106,11 @@ export function validateStreamBar(bar: StreamBar, previousClose: string | null):
       const deviation = open.minus(prev).abs().dividedBy(prev).times(100);
       // > 20% gap between prior close and current open is noteworthy.
       if (deviation.greaterThan(20)) {
-        return { valid: true, code: 'GAP_DETECTED', message: `Open deviates ${deviation.toFixed(2)}% from prior close` };
+        return {
+          valid: true,
+          code: 'GAP_DETECTED',
+          message: `Open deviates ${deviation.toFixed(2)}% from prior close`,
+        };
       }
     }
   }
@@ -125,12 +145,23 @@ function addInterval(iso: string, timeframe: string): string | null {
   const n = Number(m[1]);
   const unit = m[2];
   switch (unit) {
-    case 'm': ms = n * 60_000; break;
-    case 'h': ms = n * 3_600_000; break;
-    case 'D': ms = n * 86_400_000; break;
-    case 'W': ms = n * 7 * 86_400_000; break;
-    case 'M': ms = n * 30 * 86_400_000; break; // approximate
-    default: return null;
+    case 'm':
+      ms = n * 60_000;
+      break;
+    case 'h':
+      ms = n * 3_600_000;
+      break;
+    case 'D':
+      ms = n * 86_400_000;
+      break;
+    case 'W':
+      ms = n * 7 * 86_400_000;
+      break;
+    case 'M':
+      ms = n * 30 * 86_400_000;
+      break; // approximate
+    default:
+      return null;
   }
   return new Date(base + ms).toISOString();
 }

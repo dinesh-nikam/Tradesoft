@@ -11,13 +11,13 @@ services:
   postgres:
     image: postgres:16
     ports:
-      - "5433:5432"
+      - '5433:5432'
     environment:
       POSTGRES_USER: tradesoft_migrator
       POSTGRES_PASSWORD: change-me
       POSTGRES_DB: tradesoft_test
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
       interval: 2s
       timeout: 5s
       retries: 30

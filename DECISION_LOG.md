@@ -57,3 +57,30 @@ request inputs and the caller. A repeat returns the stored run with HTTP 200.
 
 **Consequences.** Deterministic behaviour for identical inputs; a deliberately different run needs
 a changed input or a new idempotency key.
+
+## ADR-026 — 2026 Indian Statutory Costs, Causal WFO Gate & SEBI-Compliant OMS
+
+**Context.** TradeSoft previously used flat representative cost approximations (`K-8`), lacked an
+out-of-sample overfitting gate for parameter sweeps, and had incomplete OMS drafts in
+`packages/execution` plus syntactically invalid SQL drafts in migrations `0034` and `0035`
+(which could not execute against PostgreSQL).
+
+**Decision.**
+
+1. Repair the SQL syntax of unapplied migrations `0034_backtest_sweep.sql` and `0035_exec_schema.sql`,
+   and introduce `0036_autonomous_trading.sql` (`strat.deployment`, `strat.deployment_transition`,
+   `exec.shadow_order`, `exec.multi_leg_basket`, `exec.broker_session`, `exec.trade_attribution`,
+   plus scheduled jobs at `08:45 IST` and `15:45 IST`).
+2. Implement exact 2026 Indian statutory cost schedules and dynamic spread/sqrt-participation
+   slippage in `packages/engines/src/costs`, causal regime tagging in `packages/engines/src/regime`,
+   and anchored/unanchored Walk-Forward + Deflated Sharpe Ratio gating in `packages/engines/src/research`.
+3. Implement Quarter-Kelly ATR sizing, drawdown throttling (`1.0x` -> `50%`, `1.5x` -> `PAUSED_DRAWDOWN_LOCK`),
+   portfolio heat/correlation caps, and the 4-stage lifecycle state machine in `packages/domain`.
+4. Implement `ShadowOrderBookSimulator`, SEBI-2026 compliance guards (Static IP fail-closed verifier,
+   RFC 6238 TOTP pre-market readiness, `< 8 OPS` priority rate limiter, mandatory `algoId`),
+   TOCTOU-safe `OrderExecutionService`, `MultiLegExecutionRouter` (long wings before short legs + 250ms
+   emergency flatten), and 15-second `PositionReconciliationService` in `packages/execution`.
+
+**Consequences.** Strategies cannot enter live capital without clearing OOS Sharpe/PF/DSR and Shadow
+slippage parity gates, all order intent state transitions are durable before network I/O, and daily
+post-market PnL attribution decomposes alpha net of exact Indian statutory taxes.

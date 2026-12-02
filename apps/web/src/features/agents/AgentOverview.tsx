@@ -123,13 +123,22 @@ export function AgentOverviewView({
           ) : undefined
         }
         actions={
-          <button
-            type="button"
-            className="ts-btn ts-btn-secondary ts-btn-sm"
-            onClick={() => onNavigate?.('/agents/directory')}
-          >
-            Open directory
-          </button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              className="ts-btn ts-btn-primary ts-btn-sm"
+              onClick={() => onNavigate?.('/execution/funnel')}
+            >
+              Strategy Funnel & PnL
+            </button>
+            <button
+              type="button"
+              className="ts-btn ts-btn-secondary ts-btn-sm"
+              onClick={() => onNavigate?.('/agents/directory')}
+            >
+              Open directory
+            </button>
+          </div>
         }
       />
 

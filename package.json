@@ -28,7 +28,9 @@
     "feed:moneycontrol": "node packages/db/src/moneycontrol-cli.ts",
     "feed:multi": "node packages/db/src/multi-feed-cli.ts",
     "build": "node scripts/build-api.mjs",
-    "build:web": "pnpm --filter @tradesoft/web build"
+    "build:web": "pnpm --filter @tradesoft/web build",
+    "start": "node scripts/start-production.mjs",
+    "keygen": "node scripts/generate-secrets.mjs"
   },
   "dependencies": {
     "@prisma/composer": "0.40.0",

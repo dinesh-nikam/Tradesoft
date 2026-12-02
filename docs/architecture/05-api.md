@@ -392,6 +392,7 @@ string in a handler.
 | `AUTHZ_FORBIDDEN` | 403 | Authenticated but lacks the required permission |
 | `AUTHZ_SCOPE_INSUFFICIENT` | 403 | API key lacks the scope for this route |
 | `AUTHZ_SELF_ONLY` | 403 | Another user's session or credential was addressed |
+| `BACKTEST_SWEEP_STATE_INVALID` | 409 | Backtest sweep state invalid |
 
 #### 5.2.3 Reference data
 

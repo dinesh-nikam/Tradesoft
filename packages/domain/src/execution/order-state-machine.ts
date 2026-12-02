@@ -58,22 +58,38 @@ export function applyOrderEvent(order: OrderRecord, event: OrderEvent): OrderRec
   switch (event.kind) {
     case 'ORDER_ACCEPTED':
       if (order.status !== 'CREATED')
-        throw new OrderStateInvariantError('ORDER_STATE_INVALID_TRANSITION', `ORDER_ACCEPTED is only valid in CREATED state, current: ${order.status}`, { orderId: order.orderId, currentStatus: order.status });
+        throw new OrderStateInvariantError(
+          'ORDER_STATE_INVALID_TRANSITION',
+          `ORDER_ACCEPTED is only valid in CREATED state, current: ${order.status}`,
+          { orderId: order.orderId, currentStatus: order.status },
+        );
       next.status = 'CREATED';
       break;
     case 'RISK_APPROVED':
       if (order.status !== 'CREATED')
-        throw new OrderStateInvariantError('ORDER_STATE_INVALID_TRANSITION', `RISK_APPROVED is only valid in CREATED state, current: ${order.status}`, { orderId: order.orderId, currentStatus: order.status });
+        throw new OrderStateInvariantError(
+          'ORDER_STATE_INVALID_TRANSITION',
+          `RISK_APPROVED is only valid in CREATED state, current: ${order.status}`,
+          { orderId: order.orderId, currentStatus: order.status },
+        );
       next.status = 'RISK_APPROVED';
       break;
     case 'RISK_REJECTED':
       if (order.status !== 'CREATED')
-        throw new OrderStateInvariantError('ORDER_STATE_INVALID_TRANSITION', `RISK_REJECTED is only valid in CREATED state, current: ${order.status}`, { orderId: order.orderId, currentStatus: order.status });
+        throw new OrderStateInvariantError(
+          'ORDER_STATE_INVALID_TRANSITION',
+          `RISK_REJECTED is only valid in CREATED state, current: ${order.status}`,
+          { orderId: order.orderId, currentStatus: order.status },
+        );
       next.status = 'RISK_REJECTED';
       break;
     case 'SUBMITTED_TO_BROKER':
       if (order.status !== 'RISK_APPROVED')
-        throw new OrderStateInvariantError('ORDER_STATE_INVALID_TRANSITION', `SUBMITTED_TO_BROKER is only valid in RISK_APPROVED state, current: ${order.status}`, { orderId: order.orderId, currentStatus: order.status });
+        throw new OrderStateInvariantError(
+          'ORDER_STATE_INVALID_TRANSITION',
+          `SUBMITTED_TO_BROKER is only valid in RISK_APPROVED state, current: ${order.status}`,
+          { orderId: order.orderId, currentStatus: order.status },
+        );
       next.status = 'SUBMITTING';
       break;
     default:
@@ -91,7 +107,11 @@ function applyOrderEventRest(
   switch (event.kind) {
     case 'FILL': {
       if (order.status !== 'SUBMITTING' && order.status !== 'OPEN' && order.status !== 'PARTIAL_FILL')
-        throw new OrderStateInvariantError('ORDER_STATE_INVALID_TRANSITION', `FILL is not allowed in state ${order.status}`, { orderId: order.orderId, currentStatus: order.status });
+        throw new OrderStateInvariantError(
+          'ORDER_STATE_INVALID_TRANSITION',
+          `FILL is not allowed in state ${order.status}`,
+          { orderId: order.orderId, currentStatus: order.status },
+        );
 
       const brokerFillIds = (order as unknown as { brokerFillIds?: string[] }).brokerFillIds ?? [];
       if (brokerFillIds.includes(event.brokerFillId)) return order;
@@ -100,11 +120,24 @@ function applyOrderEventRest(
       const filled = new Decimal(order.filledQuantity);
       const fillQty = new Decimal(event.fillQty);
       if (fillQty.lte(0))
-        throw new OrderStateInvariantError('ORDER_STATE_INVALID_FILL', 'Fill quantity must be positive', { orderId: order.orderId, fillQty: event.fillQty });
+        throw new OrderStateInvariantError('ORDER_STATE_INVALID_FILL', 'Fill quantity must be positive', {
+          orderId: order.orderId,
+          fillQty: event.fillQty,
+        });
 
       const newFilled = filled.plus(fillQty);
       if (newFilled.gt(qty))
-        throw new OrderStateInvariantError('ORDER_STATE_OVERFILL', `Fill of ${fillQty} would exceed remaining quantity ${qty.minus(filled)}`, { orderId: order.orderId, quantity: qty.toString(), filledQuantity: filled.toString(), fillQty: event.fillQty, wouldBeFilled: newFilled.toString() });
+        throw new OrderStateInvariantError(
+          'ORDER_STATE_OVERFILL',
+          `Fill of ${fillQty} would exceed remaining quantity ${qty.minus(filled)}`,
+          {
+            orderId: order.orderId,
+            quantity: qty.toString(),
+            filledQuantity: filled.toString(),
+            fillQty: event.fillQty,
+            wouldBeFilled: newFilled.toString(),
+          },
+        );
 
       const prevCost = filled.mul(new Decimal(order.averageFillPrice ?? '0'));
       const newCost = prevCost.plus(fillQty.mul(new Decimal(event.fillPrice)));
@@ -113,7 +146,10 @@ function applyOrderEventRest(
       next.filledQuantity = newFilled.toString();
       next.remainingQuantity = qty.minus(newFilled).toString();
       next.averageFillPrice = newAvgPrice.toString();
-      (next as unknown as { brokerFillIds?: string[] }).brokerFillIds = [...brokerFillIds, event.brokerFillId];
+      (next as unknown as { brokerFillIds?: string[] }).brokerFillIds = [
+        ...brokerFillIds,
+        event.brokerFillId,
+      ];
 
       if (newFilled.eq(qty)) next.status = 'FILLED';
       else if (order.status === 'SUBMITTING') next.status = 'OPEN';
@@ -124,21 +160,44 @@ function applyOrderEventRest(
     case 'CANCEL_REQUESTED':
       if (order.status === 'SUBMITTING') next.status = 'CANCELLED';
       else if (order.status === 'OPEN' || order.status === 'PARTIAL_FILL') next.status = 'CANCEL_PENDING';
-      else throw new OrderStateInvariantError('ORDER_STATE_INVALID_TRANSITION', `CANCEL_REQUESTED is not allowed in state ${order.status}`, { orderId: order.orderId, currentStatus: order.status });
+      else
+        throw new OrderStateInvariantError(
+          'ORDER_STATE_INVALID_TRANSITION',
+          `CANCEL_REQUESTED is not allowed in state ${order.status}`,
+          { orderId: order.orderId, currentStatus: order.status },
+        );
       break;
     case 'CANCELLED':
-      if (order.status !== 'RISK_APPROVED' && order.status !== 'SUBMITTING' && order.status !== 'OPEN' && order.status !== 'PARTIAL_FILL' && order.status !== 'CANCEL_PENDING')
-        throw new OrderStateInvariantError('ORDER_STATE_INVALID_TRANSITION', `CANCELLED is not allowed in state ${order.status}`, { orderId: order.orderId, currentStatus: order.status });
+      if (
+        order.status !== 'RISK_APPROVED' &&
+        order.status !== 'SUBMITTING' &&
+        order.status !== 'OPEN' &&
+        order.status !== 'PARTIAL_FILL' &&
+        order.status !== 'CANCEL_PENDING'
+      )
+        throw new OrderStateInvariantError(
+          'ORDER_STATE_INVALID_TRANSITION',
+          `CANCELLED is not allowed in state ${order.status}`,
+          { orderId: order.orderId, currentStatus: order.status },
+        );
       next.status = 'CANCELLED';
       break;
     case 'BROKER_REJECTED':
       if (order.status !== 'SUBMITTING' && order.status !== 'OPEN')
-        throw new OrderStateInvariantError('ORDER_STATE_INVALID_TRANSITION', `BROKER_REJECTED is not allowed in state ${order.status}`, { orderId: order.orderId, currentStatus: order.status });
+        throw new OrderStateInvariantError(
+          'ORDER_STATE_INVALID_TRANSITION',
+          `BROKER_REJECTED is not allowed in state ${order.status}`,
+          { orderId: order.orderId, currentStatus: order.status },
+        );
       next.status = 'BROKER_REJECTED';
       break;
     case 'EXPIRED':
       if (order.status !== 'OPEN' && order.status !== 'PARTIAL_FILL')
-        throw new OrderStateInvariantError('ORDER_STATE_INVALID_TRANSITION', `EXPIRED is not allowed in state ${order.status}`, { orderId: order.orderId, currentStatus: order.status });
+        throw new OrderStateInvariantError(
+          'ORDER_STATE_INVALID_TRANSITION',
+          `EXPIRED is not allowed in state ${order.status}`,
+          { orderId: order.orderId, currentStatus: order.status },
+        );
       next.status = 'EXPIRED';
       break;
   }

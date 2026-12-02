@@ -1,0 +1,22 @@
+{
+  "name": "@tradesoft/execution",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@tradesoft/config": "workspace:*",
+    "@tradesoft/contracts": "workspace:*",
+    "@tradesoft/db": "workspace:*",
+    "@tradesoft/domain": "workspace:*",
+    "@tradesoft/engines": "workspace:*",
+    "@tradesoft/observability": "workspace:*",
+    "decimal.js": "10.6.0",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@tradesoft/testing": "workspace:*",
+    "@types/pg": "8.23.1"
+  }
+}

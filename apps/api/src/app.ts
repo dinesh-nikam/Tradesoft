@@ -18,6 +18,7 @@ import { registerResearchRoutes } from './routes-research.ts';
 import { registerAgentRoutes } from './routes-agents.ts';
 import { registerToolsRoutes } from './routes-tools.ts';
 import { registerLevelsRoutes } from './routes-levels.ts';
+import { registerExecutionRoutes } from './routes-execution.ts';
 
 export interface AppOptions {
   logger?: FastifyBaseLogger;
@@ -55,6 +56,7 @@ export function buildApp(deps: ApiDeps, options: AppOptions = {}): FastifyInstan
   registerAgentRoutes(app, deps);
   registerToolsRoutes(app);
   registerLevelsRoutes(app, deps);
+  registerExecutionRoutes(app, deps);
   options.configure?.(app);
   return app;
 }

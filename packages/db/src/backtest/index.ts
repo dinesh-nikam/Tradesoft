@@ -9,9 +9,7 @@ import {
   type StrategySpec,
 } from '@tradesoft/engines';
 import { expandGrid } from '@tradesoft/engines';
-import { createBacktestSweepSchema } from '@tradesoft/contracts';
 import { DomainError } from '@tradesoft/domain';
-import { Decimal } from 'decimal.js';
 
 export interface BacktestStrategyDto {
   id: string;
@@ -584,14 +582,14 @@ export type { EntryRule, ExitRule };
 
 export interface CreateBacktestSweepInput {
   strategyId: string | null;
-  strategy: unknown;
+  strategy?: unknown;
   instrumentId: string;
   timeframe: string;
   from: string;
   to: string;
   initialCapital: string;
-  positionSizePct?: string;
-  costs?: Record<string, string>;
+  positionSizePct?: string | undefined;
+  costs?: Record<string, string | undefined> | undefined;
   allowShort: boolean;
   executionDelayBars: number;
   dimensions: Array<{ name: string; path: string; start: string; end: string; step: string }>;
@@ -624,7 +622,10 @@ export async function createBacktestSweep(
 ): Promise<{ sweepId: string; reused: boolean }> {
   const grid = expandGrid(input.dimensions, input.maxCombinations);
   if (!grid) {
-    throw new DomainError('VALIDATION_FAILED', 'Sweep grid exceeds maxCombinations or has invalid dimensions');
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      'Sweep grid exceeds maxCombinations or has invalid dimensions',
+    );
   }
   const totalRuns = grid.length;
 
@@ -645,7 +646,7 @@ export async function createBacktestSweep(
       input.strategyId ?? null,
       typeof input.strategy === 'object' && input.strategy !== null && 'code' in input.strategy
         ? String((input.strategy as { code: unknown }).code)
-        : input.strategyId ?? 'unsaved',
+        : (input.strategyId ?? 'unsaved'),
       JSON.stringify(input.strategy),
       input.instrumentId,
       input.timeframe,
@@ -665,7 +666,8 @@ export async function createBacktestSweep(
     ],
   );
 
-  if (rows.length > 0) {
+  if (rows[0]) {
+    const sweepId = rows[0].id;
     // Enqueue the sweep coordinator job.
     await c.query(
       `insert into ops.job (job_type, payload, payload_version, queue, max_attempts,
@@ -674,18 +676,19 @@ export async function createBacktestSweep(
        on conflict (idempotency_key) do nothing`,
       [
         'backtest.sweep',
-        JSON.stringify({ sweepId: rows[0].id, userId, ...input }),
-        `backtest.sweep:${rows[0].id}`,
+        JSON.stringify({ sweepId, userId, ...input }),
+        `backtest.sweep:${sweepId}`,
         randomUUID(),
       ],
     );
-    return { sweepId: rows[0].id, reused: false };
+    return { sweepId, reused: false };
   }
 
   // Idempotent replay: return the existing sweep id.
-  const existing = await c.query<{ id: string }>('select id::text as id from bt.sweep where idempotency_key = $1', [
-    fingerprintKey,
-  ]);
+  const existing = await c.query<{ id: string }>(
+    'select id::text as id from bt.sweep where idempotency_key = $1',
+    [fingerprintKey],
+  );
   return { sweepId: existing.rows[0]!.id, reused: true };
 }
 
@@ -696,8 +699,8 @@ export async function getBacktestSweep(c: pg.ClientBase, sweepId: string): Promi
     instrument_id: string;
     symbol: string;
     timeframe: string;
-    from_date: Date;
-    to_date: Date;
+    from_date: string;
+    to_date: string;
     status: string;
     total_runs: number;
     completed_runs: number;
@@ -744,4 +747,3 @@ export async function cancelBacktestSweep(c: pg.ClientBase, sweepId: string): Pr
     [sweepId],
   );
 }
-

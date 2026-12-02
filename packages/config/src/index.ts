@@ -66,6 +66,14 @@ const configSchema = z.object({
   MAIL_USER: z.string().min(1).optional(),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.url().optional(),
   BUILD_SHA: z.string().min(1).default('dev'),
+  APPROVED_STATIC_IP: z.string().min(3).max(64).optional(),
+  BROKER_ADAPTER_MODE: z.enum(['SHADOW', 'PAPER', 'LIVE']).default('SHADOW'),
+  OMS_EXECUTION_MODE: z.enum(['SHADOW', 'CANARY', 'LIVE']).default('SHADOW'),
+  ALGO_RATE_LIMIT_OPS: z.coerce.number().int().min(1).max(9).default(8),
+  LIVE_FEED_ENABLED: enabledSetting,
+  LIVE_FEED_TIMEFRAME: z.enum(['1m', '3m', '5m', '15m', '30m', '1h', '1D']).default('15m'),
+  KITE_TOKENS: z.string().trim().optional(),
+  KITE_TOKEN_MAP: z.string().trim().optional(),
 });
 export type Config = z.infer<typeof configSchema> & {
   DATABASE_POOL_MAX: number;
@@ -90,7 +98,14 @@ export type SecretName =
   | 'OPENAI_API_KEY'
   | 'ANTHROPIC_API_KEY'
   | 'GEMINI_API_KEY'
-  | 'LOCAL_API_KEY';
+  | 'LOCAL_API_KEY'
+  | 'BROKER_API_KEY'
+  | 'BROKER_API_SECRET'
+  | 'BROKER_TOTP_SEED'
+  | 'KITE_API_KEY'
+  | 'KITE_API_SECRET'
+  | 'KITE_ACCESS_TOKEN'
+  | 'KITE_TOTP_SECRET';
 const REQUIRED_SECRETS: Record<Service, SecretName[]> = {
   api: [
     'DATABASE_URL',
@@ -103,8 +118,29 @@ const REQUIRED_SECRETS: Record<Service, SecretName[]> = {
   scheduler: ['DATABASE_URL'],
 };
 const OPTIONAL_SECRETS: Record<Service, SecretName[]> = {
-  api: ['JWT_SIGNING_KEY_PREVIOUS'],
-  worker: ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'LOCAL_API_KEY'],
+  api: [
+    'JWT_SIGNING_KEY_PREVIOUS',
+    'BROKER_API_KEY',
+    'BROKER_API_SECRET',
+    'BROKER_TOTP_SEED',
+    'KITE_API_KEY',
+    'KITE_API_SECRET',
+    'KITE_ACCESS_TOKEN',
+    'KITE_TOTP_SECRET',
+  ],
+  worker: [
+    'OPENAI_API_KEY',
+    'ANTHROPIC_API_KEY',
+    'GEMINI_API_KEY',
+    'LOCAL_API_KEY',
+    'BROKER_API_KEY',
+    'BROKER_API_SECRET',
+    'BROKER_TOTP_SEED',
+    'KITE_API_KEY',
+    'KITE_API_SECRET',
+    'KITE_ACCESS_TOKEN',
+    'KITE_TOTP_SECRET',
+  ],
   scheduler: [],
 };
 const RANDOM_SECRETS: SecretName[] = ['MFA_ENCRYPTION_KEY', 'CURSOR_SECRET', 'OPS_METRICS_TOKEN'];

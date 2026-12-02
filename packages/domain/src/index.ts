@@ -15,3 +15,8 @@ export * from './invariants.ts';
 export * from './auth/password-policy.ts';
 export * from './research/index.ts';
 export * from './agents/index.ts';
+export * from './allocation/index.ts';
+export * from './strategy-lifecycle.ts';
+export * from './execution/freeze-slicer.ts';
+export * from './execution/order-state-machine.ts';
+export * from './execution/pre-trade-risk.ts';

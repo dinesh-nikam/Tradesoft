@@ -258,6 +258,9 @@ importers:
       '@tradesoft/engines':
         specifier: workspace:*
         version: link:../../packages/engines
+      '@tradesoft/execution':
+        specifier: workspace:*
+        version: link:../../packages/execution
       '@tradesoft/observability':
         specifier: workspace:*
         version: link:../../packages/observability
@@ -432,6 +435,40 @@ importers:
       decimal.js:
         specifier: 10.6.0
         version: 10.6.0
+
+  packages/execution:
+    dependencies:
+      '@tradesoft/config':
+        specifier: workspace:*
+        version: link:../config
+      '@tradesoft/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@tradesoft/db':
+        specifier: workspace:*
+        version: link:../db
+      '@tradesoft/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@tradesoft/engines':
+        specifier: workspace:*
+        version: link:../engines
+      '@tradesoft/observability':
+        specifier: workspace:*
+        version: link:../observability
+      decimal.js:
+        specifier: 10.6.0
+        version: 10.6.0
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@tradesoft/testing':
+        specifier: workspace:*
+        version: link:../testing
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
 
   packages/observability:
     dependencies:

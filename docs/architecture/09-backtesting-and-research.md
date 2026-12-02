@@ -139,6 +139,6 @@ cannot be evaluated. A worker handler for long runs is a listed follow-up, not a
 ## 4. Known limitations
 
 - Short selling assumes intraday-style margin; delivery-only accounts cannot short.
-- Costs are a configurable approximation, not a broker contract note.
+- Costs are configurable and default to the equity delivery schedule; exact 2026 segment schedules (`NFO_FUTURES`, `NFO_OPTIONS`, `NSE_EQUITY_INTRADAY`, `NSE_EQUITY_DELIVERY`, `MCX_*`) and dynamic slippage live in `packages/engines/src/costs/india-statutory-costs.ts` (see `11-autonomous-execution.md`).
 - CAGR uses calendar time between the first and last bar.
-- No walk-forward or parameter-sweep API yet; a sweep is a loop of runs on the client.
+- Walk-forward optimization (`runWalkForward`), Deflated Sharpe Ratio (`computeDeflatedSharpe`), and the Research Graduation Gate (`evaluateGraduationGate`) live in `packages/engines/src/research/`.
