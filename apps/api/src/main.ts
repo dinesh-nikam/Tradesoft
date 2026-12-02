@@ -132,8 +132,10 @@ const poll = async () => {
 await poll();
 setInterval(() => void poll(), 30_000);
 
-const candidateWebDistDir = fileURLToPath(new URL('../../web/dist', import.meta.url));
-const webDistDir = existsSync(path.join(candidateWebDistDir, 'index.html')) ? candidateWebDistDir : undefined;
+// The build output ships the web app beside the entry (scripts/build-api.mjs); the source tree reads apps/web/dist.
+const webDistDir = [new URL('./web', import.meta.url), new URL('../../web/dist', import.meta.url)]
+  .map((url) => fileURLToPath(url))
+  .find((dir) => existsSync(path.join(dir, 'index.html')));
 
 const kiteApiKey = secrets.KITE_API_KEY?.reveal() ?? secrets.BROKER_API_KEY?.reveal();
 const kiteAccessToken = secrets.KITE_ACCESS_TOKEN?.reveal();
